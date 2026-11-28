@@ -61,7 +61,7 @@ func TestParseArgs(t *testing.T) {
 
 func TestParseVideoArgs(t *testing.T) {
 	for _, args := range [][]string{
-		{"--video", "a cat"},
+		{"-m", "omni", "a cat"},
 		{"a cat", "-m", "omni"},
 		{"a cat", "--model=gemini-omni-1.2-flash"},
 	} {
@@ -76,41 +76,40 @@ func TestParseVideoArgs(t *testing.T) {
 			t.Fatalf("legacy model %q: %+v, %v", model, o, err)
 		}
 	}
-	o, err := parseArgs([]string{"a cat", "--video", "-m", "omni", "-o", "CAT.MP4", "-a", "9:16", "--resolution=4k", "--duration=8"})
+	o, err := parseArgs([]string{"a cat", "-m", "omni", "-o", "CAT.MP4", "-a", "9:16", "--resolution=4k", "--duration=8"})
 	if err != nil || o.output != "CAT.MP4" || o.aspect != "9:16" || o.resolution != "4k" || o.duration != "8s" {
 		t.Fatalf("explicit video args: %+v, %v", o, err)
 	}
 	for _, input := range []string{"3", "10", "11", "15", "8s", "03s"} {
-		o, err := parseArgs([]string{"cat", "--video", "--duration", input})
+		o, err := parseArgs([]string{"cat", "-m", "omni", "--duration", input})
 		if err != nil || o.duration == "" || !strings.HasSuffix(o.duration, "s") {
 			t.Fatalf("duration %q: %+v, %v", input, o, err)
 		}
 	}
-	if o, err := parseArgs([]string{"cat", "--video"}); err != nil || o.duration != "" {
+	if o, err := parseArgs([]string{"cat", "-m", "omni"}); err != nil || o.duration != "" {
 		t.Fatalf("default duration should be omitted: %+v, %v", o, err)
 	}
 	for _, args := range [][]string{
-		{"cat", "--video", "-m", "flash"},
 		{"cat", "-m", "omni", "-o", "cat.png"},
-		{"cat", "--video", "--transparent"},
-		{"cat", "--video", "--save-intermediates"},
-		{"cat", "--video", "-a", "1:1"},
-		{"cat", "--video", "-a", "9:16 16:9"},
-		{"cat", "--video", "--resolution", "360p 720p"},
-		{"cat", "--video", "--resolution", "bad"},
+		{"cat", "-m", "omni", "--transparent"},
+		{"cat", "-m", "omni", "--save-intermediates"},
+		{"cat", "-m", "omni", "-a", "1:1"},
+		{"cat", "-m", "omni", "-a", "9:16 16:9"},
+		{"cat", "-m", "omni", "--resolution", "360p 720p"},
+		{"cat", "-m", "omni", "--resolution", "bad"},
 		{"cat", "--resolution", "720p"},
 		{"cat", "--duration", "8"},
-		{"cat", "--video", "--duration", "0"},
-		{"cat", "--video", "--duration", "2"},
-		{"cat", "--video", "--duration", "16"},
+		{"cat", "-m", "omni", "--duration", "0"},
+		{"cat", "-m", "omni", "--duration", "2"},
+		{"cat", "-m", "omni", "--duration", "16"},
 		{"cat", "-m", "omni-1.1", "--duration", "11"},
-		{"cat", "--video", "--task", "extend", "--duration", "11"},
-		{"cat", "--video", "--first-frame", "a.png", "--last-frame", "b.png", "--duration", "11"},
-		{"cat", "--video", "--duration", "8.5"},
-		{"cat", "--video", "--duration", "-8"},
-		{"cat", "--video", "--duration", "+8"},
-		{"cat", "--video", "--duration", "8ms"},
-		{"cat", "--video", "--duration", "eight"},
+		{"cat", "-m", "omni", "--task", "extend", "--duration", "11"},
+		{"cat", "-m", "omni", "--first-frame", "a.png", "--last-frame", "b.png", "--duration", "11"},
+		{"cat", "-m", "omni", "--duration", "8.5"},
+		{"cat", "-m", "omni", "--duration", "-8"},
+		{"cat", "-m", "omni", "--duration", "+8"},
+		{"cat", "-m", "omni", "--duration", "8ms"},
+		{"cat", "-m", "omni", "--duration", "eight"},
 	} {
 		if _, err := parseArgs(args); err == nil {
 			t.Errorf("accepted invalid video args: %v", args)
@@ -133,7 +132,7 @@ func TestParseAdvancedImageArgs(t *testing.T) {
 		{"cat", "-m", "flash-lite", "--thinking", "high"},
 		{"cat", "-m", "omni", "--thinking", "high"},
 		{"cat", "-m", "gemini-omni-1.1-flash", "--text"},
-		{"cat", "--video", "--image-size", "2K"},
+		{"cat", "-m", "omni", "--image-size", "2K"},
 	} {
 		if _, err := parseArgs(args); err == nil {
 			t.Errorf("accepted invalid advanced args: %v", args)
@@ -187,10 +186,10 @@ func TestResponseJSONCannotOverwriteMediaInputs(t *testing.T) {
 	}{
 		{"image input in comma list", []string{"prompt", "-i", "first.png, second.jpg ,third.pdf", "--response-json", "nested/../second.jpg"}},
 		{"repeated image input", []string{"prompt", "-i", "first.png", "-i", "second.pdf", "--response-json", filepath.Join(wd, "second.pdf")}},
-		{"video input", []string{"prompt", "--video", "-i", "clip.mp4", "--response-json", filepath.Join(wd, "clip.mp4")}},
-		{"video PDF input", []string{"prompt", "--video", "-i", "reference.pdf", "--response-json", "./reference.pdf"}},
-		{"first frame", []string{"prompt", "--video", "--first-frame", "first.png", "--response-json", filepath.Join(wd, "first.png")}},
-		{"last frame", []string{"prompt", "--video", "--first-frame", "first.png", "--last-frame", "last.png", "--response-json", "sub/../last.png"}},
+		{"video input", []string{"prompt", "-m", "omni", "-i", "clip.mp4", "--response-json", filepath.Join(wd, "clip.mp4")}},
+		{"video PDF input", []string{"prompt", "-m", "omni", "-i", "reference.pdf", "--response-json", "./reference.pdf"}},
+		{"first frame", []string{"prompt", "-m", "omni", "--first-frame", "first.png", "--response-json", filepath.Join(wd, "first.png")}},
+		{"last frame", []string{"prompt", "-m", "omni", "--first-frame", "first.png", "--last-frame", "last.png", "--response-json", "sub/../last.png"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if _, err := parseArgs(tc.args); err == nil || !strings.Contains(err.Error(), "response JSON path must differ from media inputs") {
@@ -198,7 +197,7 @@ func TestResponseJSONCannotOverwriteMediaInputs(t *testing.T) {
 			}
 		})
 	}
-	if _, err := parseArgs([]string{"prompt", "--video", "-i", "clip.mp4", "--first-frame", "frame.png", "--response-json", "response.json"}); err != nil {
+	if _, err := parseArgs([]string{"prompt", "-m", "omni", "-i", "clip.mp4", "--first-frame", "frame.png", "--response-json", "response.json"}); err != nil {
 		t.Fatalf("distinct response JSON path rejected: %v", err)
 	}
 }

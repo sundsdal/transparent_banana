@@ -58,7 +58,6 @@ func TestCLIMediaSubcommands(t *testing.T) {
 		{[]string{"image", "a cat"}, options{prompt: "a cat", model: defaultModel, output: "output.png"}},
 		{[]string{"a cat"}, options{prompt: "a cat", model: defaultModel, output: "output.png"}},
 		{[]string{"video", "a cat waving"}, options{prompt: "a cat waving", model: defaultVideoModel, output: "output.mp4", video: true}},
-		{[]string{"--video", "a cat waving"}, options{prompt: "a cat waving", model: defaultVideoModel, output: "output.mp4", video: true}},
 		{
 			[]string{"image", "-m", "flash-lite", "a cat", "-a", "9:16"},
 			options{prompt: "a cat", model: models["flash-lite"], output: "output.png", aspect: "9:16"},
@@ -86,6 +85,8 @@ func TestCLIMediaSubcommands(t *testing.T) {
 	}
 	for _, args := range [][]string{
 		{"image", "cat", "--video"},
+		{"video", "cat", "--video"},
+		{"cat", "--video"},
 		{"image", "cat", "--model", "omni"},
 		{"image", "cat", "--duration", "5"},
 		{"video", "cat", "--model", "flash"},
@@ -191,15 +192,13 @@ func TestCLIUsageErrors(t *testing.T) {
 	for _, args := range [][]string{
 		{"a", "cat"},
 		{""},
-		{"--video"},
-		{"cat", "--vidoe"},
+		{"video", "cat", "--duraton", "5"},
 		{"cat", "-m"},
-		{"cat", "-o", "--video"},
+		{"cat", "-o", "--transparent"},
 		{"cat", "--output="},
-		{"cat", "--video", "--seed", "x"},
-		{"cat", "--video", "--label", "nope"},
+		{"video", "cat", "--seed", "x"},
+		{"video", "cat", "--label", "nope"},
 		{"cat", "-o", "cat.webp"},
-		{"--video", "batch", "status", "batches/abc"},
 		{"batch", "sumbit", "requests.jsonl"},
 		{"batch", "status"},
 		{"batch", "status", "abc"},
@@ -284,7 +283,6 @@ func TestCLITTSCommands(t *testing.T) {
 		{"tts", "voice", "frobnicate"},
 		{"tts", "voice", "get"},
 		{"tts", "voice", "delete", "voices/x", "--json"},
-		{"--video", "tts", "hello"},
 	} {
 		if _, generated, err := runCLI(args...); !isUsageError(err) || len(generated) != 0 {
 			t.Errorf("%v: want usage error, got %v", args, err)
@@ -314,7 +312,6 @@ func TestCLIMusicCommand(t *testing.T) {
 		{"music", "a song", "-o", "--play"},
 		{"music", "a song", "-o", "song.ogg"},
 		{"music", "a song", "--format="},
-		{"--video", "music", "a song"},
 	} {
 		if _, generated, err := runCLI(args...); !isUsageError(err) || len(generated) != 0 {
 			t.Errorf("%v: want usage error, got %v", args, err)

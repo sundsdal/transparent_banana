@@ -49,7 +49,7 @@ func (o *options) validate(positional []string, explicitOutput bool, mode string
 	if mode == "image" && videoModel {
 		return errors.New("the image command requires an image model")
 	}
-	if mode == "video" || o.video || o.vertexProject != "" || o.getInteractionID != "" || o.cancelInteractionID != "" {
+	if mode == "video" || o.vertexProject != "" || o.getInteractionID != "" || o.cancelInteractionID != "" {
 		if o.explicitModel && !videoModel {
 			return errors.New("video generation requires an Omni model")
 		}

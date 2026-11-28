@@ -205,9 +205,6 @@ func (v *flagValues) flagGroups() []flagGroup {
 	}
 
 	group("Video")
-	if v.mode == "" {
-		flag(&o.video, "video", "Generate video with Gemini Omni from the top-level command")
-	}
 	str(&o.duration, "duration", "", "seconds", "Video length in whole seconds (3–15 for Omni 1.2,\n3–10 for interpolation, extension, and older models)")
 	str(&o.task, "task", "", "mode", "Video task: text_to_video, image_to_video,\nreference_to_video, edit, extend, or upscale (Cloud)")
 	str(&o.firstFrame, "first-frame", "", "path", "Starting image for video interpolation")

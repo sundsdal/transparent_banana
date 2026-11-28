@@ -23,13 +23,13 @@ func TestParseAdvancedVideoArgs(t *testing.T) {
 		{"prompt", "--task", "edit"},
 		{"prompt", "--first-frame", "a.png"},
 		{"prompt", "--previous-interaction-id", "id"},
-		{"prompt", "--video", "--task", "unknown"},
-		{"prompt", "--video", "--last-frame", "end.png"},
-		{"prompt", "--video", "--task", "text_to_video", "-i", "x.png"},
-		{"prompt", "--video", "--session", "output.mp4"},
-		{"prompt", "--video", "--response-json", "output.mp4"},
-		{"prompt", "--video", "--session", "same.json", "--response-json", "same.json"},
-		{"prompt", "--video", "--previous-interaction-id", " id "},
+		{"prompt", "-m", "omni", "--task", "unknown"},
+		{"prompt", "-m", "omni", "--last-frame", "end.png"},
+		{"prompt", "-m", "omni", "--task", "text_to_video", "-i", "x.png"},
+		{"prompt", "-m", "omni", "--session", "output.mp4"},
+		{"prompt", "-m", "omni", "--response-json", "output.mp4"},
+		{"prompt", "-m", "omni", "--session", "same.json", "--response-json", "same.json"},
+		{"prompt", "-m", "omni", "--previous-interaction-id", " id "},
 		{"prompt", "-m", "omni", "--thinking", "high"},
 	} {
 		if _, err := parseArgs(args); err == nil {
@@ -44,9 +44,9 @@ func TestOutputPathAliasCollisions(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, args := range [][]string{
-		{"prompt", "--video", "--response-json", filepath.Join(wd, "output.mp4")},
-		{"prompt", "--video", "--session", filepath.Join(wd, "output.mp4")},
-		{"prompt", "--video", "--session", "turns.json", "--response-json", filepath.Join(wd, "turns.json")},
+		{"prompt", "-m", "omni", "--response-json", filepath.Join(wd, "output.mp4")},
+		{"prompt", "-m", "omni", "--session", filepath.Join(wd, "output.mp4")},
+		{"prompt", "-m", "omni", "--session", "turns.json", "--response-json", filepath.Join(wd, "turns.json")},
 		{"prompt", "--response-json", filepath.Join(wd, "output.png")},
 		{"prompt", "--session", filepath.Join(wd, "output.png")},
 		{"prompt", "--session", "turns.json", "--response-json", filepath.Join(wd, "turns.json")},

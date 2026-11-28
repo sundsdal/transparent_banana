@@ -75,7 +75,7 @@ If you run the binary from the repository, use `./dist/generate_media` in place 
 ./dist/generate_media image "continue the composition" --session scene.json -i sketch.png
 ```
 
-Options can go before or after the prompt. Existing calls that use the top-level `--video` flag still work. Run `generate_media --help` for all commands, `generate_media --version` for the build version, and `generate_media completion zsh` (or `bash`, `fish`, `powershell`) for a shell completion script. If a bare prompt matches a command name or starts with a dash, put it after `--`, as in `generate_media -- video`. Usage errors exit with status 2. Failed generations and API errors exit with status 1.
+Options can go before or after the prompt. Run `generate_media --help` for all commands, `generate_media --version` for the build version, and `generate_media completion zsh` (or `bash`, `fish`, `powershell`) for a shell completion script. If a bare prompt matches a command name or starts with a dash, put it after `--`, as in `generate_media -- video`. Usage errors exit with status 2. Failed generations and API errors exit with status 1.
 
 Video uses Gemini Omni 1.2 Flash by default, with synchronized speech, music, and sound effects described in the prompt. The default aspect ratio is `16:9` and the default resolution is `720p`. Use `--aspect 9:16` for portrait video. Set `--duration` to a whole number from 3 to 15 seconds for generation or editing. First-and-last-frame interpolation, extension, and Omni 1.1 support 3 to 10 seconds per turn. Omni infers the task from the prompt and inputs when you omit `--task`. Video mode accepts image and video inputs through `-i`. [Gemini Omni guide](https://ai.google.dev/gemini-api/docs/omni)
 
@@ -110,7 +110,6 @@ Standalone upscaling uses a 360p or 720p input up to 15 seconds long. Choose 720
 | `-o, --output <path>` | Output file path: PNG/JPEG for images (default: `output.png`), MP4 for video (default: `output.mp4`) |
 | `-m, --model <name>` | Model alias or full ID (`flash` for images or `omni` for videos by default) |
 | `-a, --aspect <ratio>` | Aspect ratio (e.g. `16:9`, `1:1`, `9:16`) |
-| `--video` | Top-level shorthand for video generation |
 | `--resolution <value>` | Image size `1K`/`2K`/`4K`, or video resolution `360p`/`720p`/`1080p`/`4k` |
 | `--image-size <value>` | Image size: `1K`, `2K`, or `4K` (`--resolution` also accepts these in image mode) |
 | `--thinking <level>` | Nano Banana 2.1 thinking: `minimal`, `medium`, or `high` |
