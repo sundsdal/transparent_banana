@@ -110,16 +110,17 @@ func TestOmni12BackgroundLifecycle(t *testing.T) {
 		args   []string
 		status string
 	}{
-		{[]string{"--video", "--background", "--duration", "15s", "paper boat"}, "Interaction ID: job-id"},
-		{[]string{"--get-interaction-id", "job-id", "-o", output}, "Video saved"},
-		{[]string{"--cancel-interaction-id", "other-id"}, "Status: cancelled"},
+		{[]string{"video", "--background", "--duration", "15s", "paper boat"}, "Interaction ID: job-id"},
+		{[]string{"video", "--get-interaction-id", "job-id", "-o", output}, "Video saved"},
+		{[]string{"video", "--cancel-interaction-id", "other-id"}, "Status: cancelled"},
 	} {
-		o, err := parseArgs(step.args)
-		if err != nil {
-			t.Fatal(err)
-		}
 		var log strings.Builder
-		if err := run(context.Background(), o, client, &log); err != nil || !strings.Contains(log.String(), step.status) {
+		cmd := newRootCmd(func(ctx context.Context, o options, out io.Writer) error {
+			return run(ctx, o, client, out)
+		}, nil, nil)
+		cmd.SetArgs(step.args)
+		cmd.SetOut(&log)
+		if err := cmd.Execute(); err != nil || !strings.Contains(log.String(), step.status) {
 			t.Fatalf("run %v: %v, %s", step.args, err, log.String())
 		}
 	}

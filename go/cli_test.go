@@ -50,7 +50,86 @@ func TestCLIGeneratesWithFlagsAroundPrompt(t *testing.T) {
 	}
 }
 
+func TestCLIMediaSubcommands(t *testing.T) {
+	for _, tc := range []struct {
+		args []string
+		want options
+	}{
+		{[]string{"image", "a cat"}, options{prompt: "a cat", model: defaultModel, output: "output.png"}},
+		{[]string{"a cat"}, options{prompt: "a cat", model: defaultModel, output: "output.png"}},
+		{[]string{"video", "a cat waving"}, options{prompt: "a cat waving", model: defaultVideoModel, output: "output.mp4", video: true}},
+		{
+			[]string{"image", "-m", "flash-lite", "a cat", "-a", "9:16"},
+			options{prompt: "a cat", model: models["flash-lite"], output: "output.png", aspect: "9:16"},
+		},
+		{
+			[]string{"video", "--duration", "5", "a cat", "--resolution", "720p"},
+			options{prompt: "a cat", model: defaultVideoModel, output: "output.mp4", video: true, duration: "5s", resolution: "720p"},
+		},
+		{
+			[]string{"video", "--cancel-interaction-id", "job-id"},
+			options{model: defaultVideoModel, output: "output.mp4", video: true, cancelInteractionID: "job-id"},
+		},
+	} {
+		_, generated, err := runCLI(tc.args...)
+		if err != nil || len(generated) != 1 {
+			t.Errorf("%v: generated %d, err %v", tc.args, len(generated), err)
+			continue
+		}
+		o, want := generated[0], tc.want
+		if o.prompt != want.prompt || o.model != want.model || o.output != want.output || o.video != want.video ||
+			o.aspect != want.aspect || o.duration != want.duration || o.resolution != want.resolution ||
+			o.cancelInteractionID != want.cancelInteractionID {
+			t.Errorf("%v: got %+v, want %+v", tc.args, o, want)
+		}
+	}
+	for _, args := range [][]string{
+		{"image", "cat", "--video"},
+		{"video", "cat", "--video"},
+		{"cat", "--video"},
+		{"image", "cat", "--model", "omni"},
+		{"image", "cat", "--duration", "5"},
+		{"video", "cat", "--model", "flash"},
+		{"video", "cat", "--image-size", "2K"},
+		{"video", "cat", "--transparent"},
+	} {
+		if _, generated, err := runCLI(args...); !isUsageError(err) || len(generated) != 0 {
+			t.Errorf("%v: want usage error, got %v (generated %d)", args, err, len(generated))
+		}
+	}
+	for _, mode := range []string{"image", "video"} {
+		for _, prompt := range []string{"image", "video", "help", "--help"} {
+			_, generated, err := runCLI(mode, "--", prompt)
+			if err != nil || len(generated) != 1 || generated[0].prompt != prompt {
+				t.Errorf("%s prompt %q: %+v, %v", mode, prompt, generated, err)
+			}
+		}
+		for _, args := range [][]string{{mode}, {mode, "--help"}, {"help", mode}} {
+			out, generated, err := runCLI(args...)
+			if err != nil || len(generated) != 0 || !strings.Contains(out, "generate_media "+mode) {
+				t.Errorf("%v: help %q, generated %d, err %v", args, out, len(generated), err)
+			}
+		}
+	}
+	imageHelp, _, _ := runCLI("image", "--help")
+	videoHelp, _, _ := runCLI("video", "--help")
+	if !strings.Contains(imageHelp, "--transparent") || strings.Contains(imageHelp, "--duration") ||
+		!strings.Contains(videoHelp, "--duration") || strings.Contains(videoHelp, "--transparent") {
+		t.Error("expected media-specific flags in image and video help")
+	}
+}
+
 func TestCLIHelpAndVersionDoNotGenerate(t *testing.T) {
+	quickStartEntries := []string{
+		`Image   generate_media image "a cat with a hat"`,
+		`Video   generate_media video "a cat waving"`,
+		`Speech  generate_media tts "Have a wonderful day!"`,
+		`Music   generate_media music "an upbeat synth-pop song"`,
+		"generate_media image --help",
+		"generate_media video --help",
+		"generate_media tts --help",
+		"generate_media music --help",
+	}
 	for _, args := range [][]string{{"--help"}, {"-h", "extra", "words"}, {"help"}} {
 		out, generated, err := runCLI(args...)
 		if err != nil || len(generated) != 0 {
@@ -61,10 +140,20 @@ func TestCLIHelpAndVersionDoNotGenerate(t *testing.T) {
 				t.Errorf("%v: help is missing %q", args, want)
 			}
 		}
+		for _, want := range quickStartEntries {
+			if pos := strings.Index(out, want); pos < 0 || pos > strings.Index(out, "General:") {
+				t.Errorf("%v: quick start entry %q missing or after flags", args, want)
+			}
+		}
 	}
 	out, generated, err := runCLI()
 	if err != nil || len(generated) != 0 || out != shortHelp {
 		t.Fatalf("no arguments: %q, generated %d, err %v", out, len(generated), err)
+	}
+	for _, want := range quickStartEntries {
+		if !strings.Contains(out, want) {
+			t.Errorf("no arguments: help is missing %q", want)
+		}
 	}
 	out, generated, err = runCLI("--version")
 	if err != nil || len(generated) != 0 || out != "generate_media version "+version+"\n" {
@@ -91,7 +180,7 @@ func TestCLIHelpListsEveryFlag(t *testing.T) {
 }
 
 func TestCLICommandNamesCanBePrompts(t *testing.T) {
-	for _, prompt := range []string{"help", "batch", "tts", "music", "-a prompt"} {
+	for _, prompt := range []string{"help", "batch", "tts", "music", "image", "video", "-a prompt"} {
 		_, generated, err := runCLI("--", prompt)
 		if err != nil || len(generated) != 1 || generated[0].prompt != prompt {
 			t.Fatalf("prompt %q: %+v, %v", prompt, generated, err)
@@ -103,15 +192,13 @@ func TestCLIUsageErrors(t *testing.T) {
 	for _, args := range [][]string{
 		{"a", "cat"},
 		{""},
-		{"--video"},
-		{"cat", "--vidoe"},
+		{"video", "cat", "--duraton", "5"},
 		{"cat", "-m"},
-		{"cat", "-o", "--video"},
+		{"cat", "-o", "--transparent"},
 		{"cat", "--output="},
-		{"cat", "--video", "--seed", "x"},
-		{"cat", "--video", "--label", "nope"},
+		{"video", "cat", "--seed", "x"},
+		{"video", "cat", "--label", "nope"},
 		{"cat", "-o", "cat.webp"},
-		{"--video", "batch", "status", "batches/abc"},
 		{"batch", "sumbit", "requests.jsonl"},
 		{"batch", "status"},
 		{"batch", "status", "abc"},
@@ -196,7 +283,6 @@ func TestCLITTSCommands(t *testing.T) {
 		{"tts", "voice", "frobnicate"},
 		{"tts", "voice", "get"},
 		{"tts", "voice", "delete", "voices/x", "--json"},
-		{"--video", "tts", "hello"},
 	} {
 		if _, generated, err := runCLI(args...); !isUsageError(err) || len(generated) != 0 {
 			t.Errorf("%v: want usage error, got %v", args, err)
@@ -226,7 +312,6 @@ func TestCLIMusicCommand(t *testing.T) {
 		{"music", "a song", "-o", "--play"},
 		{"music", "a song", "-o", "song.ogg"},
 		{"music", "a song", "--format="},
-		{"--video", "music", "a song"},
 	} {
 		if _, generated, err := runCLI(args...); !isUsageError(err) || len(generated) != 0 {
 			t.Errorf("%v: want usage error, got %v", args, err)

@@ -22,27 +22,37 @@ var version = "dev"
 
 const missingAPIKeyMessage = "GEMINI_API_KEY environment variable is required"
 
+const quickStart = `Quick start:
+  Image   generate_media image "a cat with a hat"              (output.png)
+  Video   generate_media video "a cat waving"                  (output.mp4)
+  Speech  generate_media tts "Have a wonderful day!"           (output.wav)
+  Music   generate_media music "an upbeat synth-pop song"      (output.mp3)
+
+  Omit "image" to generate an image from a bare prompt.
+  Image options:  generate_media image --help
+  Video options:  generate_media video --help
+  Speech options: generate_media tts --help
+  Music options:  generate_media music --help
+`
+
 const shortHelp = `generate_media — Generate images, videos, speech, and music via Gemini.
 
 Usage: generate_media [options] <prompt>
+       generate_media image [options] <prompt>
+       generate_media video [options] <prompt>
        generate_media tts [options] <text>
        generate_media music [options] <prompt>
        generate_media batch <submit|status|download|cancel> ...
 
-Examples:
-  generate_media "a cat with a hat"
-  generate_media "a cat waving" --video --duration 15
-  generate_media tts "Have a wonderful day!" -v Puck -s cheerful
-  generate_media music "An upbeat synth-pop song about a road trip"
+` + quickStart + `
 Run 'generate_media --help' for full options and examples.
 `
 
 const rootUsageHead = `Usage:
   generate_media [options] <prompt>
-  generate_media --get-interaction-id <id> [-o <path>]
-  generate_media --cancel-interaction-id <id>
-  generate_media <command>{{if .HasAvailableSubCommands}}
+  generate_media <command>
 
+` + quickStart + `{{if .HasAvailableSubCommands}}
 Commands:{{range .Commands}}{{if (or .IsAvailableCommand (eq .Name "help"))}}
   {{rpad .Name .NamePadding}} {{.Short}}{{end}}{{end}}{{end}}
 `
@@ -61,17 +71,17 @@ Image aspect ratios:
 Video aspect ratios: 16:9 9:16
 
 Examples:
-  generate_media "a cat with a hat" --image-size 2K
-  generate_media -i photo.jpg "remove the background"
-  generate_media "a glass vase" --transparent -o vase.png
-  generate_media -i a.png,b.png "combine these into one scene"
-  generate_media "a cat waving" --video --duration 15 --resolution 720p
-  generate_media -i photo.jpg "make this scene move" --video -o scene.mp4
-  generate_media --video --session clip.json "a cat waves" -o cat.mp4
-  generate_media --video --session clip.json "make the cat orange" -o orange-cat.mp4
-  generate_media --video --session clip.json --task extend "continue it" -o longer.mp4
-  generate_media --video --first-frame start.png --last-frame end.png "pan across the scene"
-  generate_media --vertex-project my-project --task upscale --resolution 1080p -i gs://my-bucket/draft.mp4
+  generate_media image "a cat with a hat" --image-size 2K
+  generate_media image -i photo.jpg "remove the background"
+  generate_media image "a glass vase" --transparent -o vase.png
+  generate_media image -i a.png,b.png "combine these into one scene"
+  generate_media video "a cat waving" --duration 15 --resolution 720p
+  generate_media video -i photo.jpg "make this scene move" -o scene.mp4
+  generate_media video --session clip.json "a cat waves" -o cat.mp4
+  generate_media video --session clip.json "make the cat orange" -o orange-cat.mp4
+  generate_media video --session clip.json --task extend "continue it" -o longer.mp4
+  generate_media video --first-frame start.png --last-frame end.png "pan across the scene"
+  generate_media video --vertex-project my-project --task upscale --resolution 1080p -i gs://my-bucket/draft.mp4
 
 Reuse a session path for later turns; use a new output path to keep each result.
 Image and video sessions use separate JSON files. Specify output settings each
@@ -84,6 +94,30 @@ Use "generate_media -- <prompt>" when the prompt is a command name or starts
 with a dash.
 `
 
+const imageUsageHead = `Usage:
+  generate_media image [options] <prompt>
+  generate_media [options] <prompt>
+`
+
+const imageUsageTail = `
+Example:
+  generate_media image "a glass vase" --transparent -o vase.png
+`
+
+const videoUsageHead = `Usage:
+  generate_media video [options] <prompt>
+  generate_media video --get-interaction-id <id> [-o <path>]
+  generate_media video --cancel-interaction-id <id>
+  generate_media video --vertex-project <id> --task upscale --resolution <value> [options]
+`
+
+const videoUsageTail = `
+Examples:
+  generate_media video "a cat waving" --duration 15 -o cat.mp4
+  generate_media video --background "a cat waving"
+  generate_media video --vertex-project my-project --task upscale --resolution 1080p -i gs://my-bucket/draft.mp4
+`
+
 func usagef(format string, args ...any) error {
 	return usageError{fmt.Errorf(format, args...)}
 }
@@ -93,6 +127,7 @@ type flagValues struct {
 	o              options
 	inputs, labels []string
 	seed           string
+	mode           string
 }
 
 type flagGroup struct {
@@ -125,29 +160,51 @@ func (v *flagValues) flagGroups() []flagGroup {
 	flag := func(p *bool, name, usage string) { fs.BoolVar(p, name, false, usage) }
 	o := &v.o
 
+	input := "Images or videos. Image mode also supports PDF"
+	output := "Output PNG/JPEG or MP4 (default: output.png/output.mp4)"
+	model := "Alias or full model ID (default: flash for image, omni for video)"
+	resolution := "Image size 1K/2K/4K or video 360p/720p/1080p/4k"
+	switch v.mode {
+	case "image":
+		input = "Images, videos, or PDFs"
+		output = "Output PNG/JPEG (default: output.png)"
+		model = "Image model alias or full ID (default: flash)"
+		resolution = "Image size: 1K, 2K, or 4K"
+	case "video":
+		input = "Images or videos"
+		output = "Output MP4 (default: output.mp4)"
+		model = "Omni model alias or full ID (default: omni)"
+		resolution = "Video resolution: 360p, 720p, 1080p, or 4k"
+	}
 	group("General")
-	list(&v.inputs, "input", "i", "paths", "Images or videos; image mode also supports PDF\nRepeat or comma-separate paths")
-	str(&o.output, "output", "o", "path", "Output PNG/JPEG, or MP4 for video\n(default: output.png/output.mp4)")
-	str(&o.model, "model", "m", "name", "Alias or full model ID (default: flash)")
+	list(&v.inputs, "input", "i", "paths", input+"\nRepeat or comma-separate paths")
+	str(&o.output, "output", "o", "path", output)
+	str(&o.model, "model", "m", "name", model)
 	str(&o.aspect, "aspect", "a", "ratio", "Output aspect ratio")
-	str(&o.resolution, "resolution", "", "value", "Image size 1K/2K/4K or video 360p/720p/1080p/4k")
+	str(&o.resolution, "resolution", "", "value", resolution)
 	str(&o.session, "session", "", "path", "Create or resume a conversation in a JSON file")
 	str(&o.responseJSON, "response-json", "", "path", "Save the raw API response")
 	flag(&o.timings, "timings", "Report API and local processing durations")
 	fs.BoolP("help", "h", false, "Show this help")
-	fs.Bool("version", false, "Show the version")
+	if v.mode == "" {
+		fs.Bool("version", false, "Show the version")
+	}
 
-	group("Image")
-	str(&o.imageSize, "image-size", "", "value", "Image size: 1K, 2K, or 4K")
-	str(&o.thinking, "thinking", "", "level", "Image thinking: minimal, medium, or high")
-	flag(&o.includeThoughts, "include-thoughts", "Save model thoughts separately when available")
-	str(&o.search, "search", "", "mode", "Ground image with web, image, or both search")
-	flag(&o.text, "text", "Request text alongside images; accept text-only output")
-	flag(&o.transparent, "transparent", "Produce a transparent PNG using difference matting")
-	flag(&o.intermediates, "save-intermediates", "Save white/black images beside the output")
+	if v.mode != "video" {
+		group("Image")
+		str(&o.imageSize, "image-size", "", "value", "Image size: 1K, 2K, or 4K")
+		str(&o.thinking, "thinking", "", "level", "Image thinking: minimal, medium, or high")
+		flag(&o.includeThoughts, "include-thoughts", "Save model thoughts separately when available")
+		str(&o.search, "search", "", "mode", "Ground image with web, image, or both search")
+		flag(&o.text, "text", "Request text alongside images; accept text-only output")
+		flag(&o.transparent, "transparent", "Produce a transparent PNG using difference matting")
+		flag(&o.intermediates, "save-intermediates", "Save white/black images beside the output")
+	}
+	if v.mode == "image" {
+		return groups
+	}
 
 	group("Video")
-	flag(&o.video, "video", "Generate video with Gemini Omni")
 	str(&o.duration, "duration", "", "seconds", "Video length in whole seconds (3–15 for Omni 1.2,\n3–10 for interpolation, extension, and older models)")
 	str(&o.task, "task", "", "mode", "Video task: text_to_video, image_to_video,\nreference_to_video, edit, extend, or upscale (Cloud)")
 	str(&o.firstFrame, "first-frame", "", "path", "Starting image for video interpolation")
@@ -250,7 +307,7 @@ func (v *flagValues) options(flags *pflag.FlagSet, positional []string) (options
 	if !explicitOutput {
 		o.output = "output.png"
 	}
-	err := o.validate(positional, explicitOutput)
+	err := o.validate(positional, explicitOutput, v.mode)
 	return o, err
 }
 
@@ -269,17 +326,17 @@ func parseArgs(args []string) (options, error) {
 	return values.options(cmd.Flags(), cmd.Flags().Args())
 }
 
-// newGenerateCmd builds the root command: generate_media [options] <prompt>.
+// newGenerateCmd builds the root, image, and video generation commands.
 func newGenerateCmd(values *flagValues, generate func(context.Context, options, io.Writer) error) *cobra.Command {
 	cmd := &cobra.Command{
-		Use:           "generate_media [options] <prompt>",
-		Long:          "generate_media — Generate images, videos, speech, and music via Gemini.",
-		Version:       version,
 		Args:          cobra.ArbitraryArgs,
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if len(args) == 0 && cmd.Flags().NFlag() == 0 {
+				if values.mode != "" {
+					return cmd.Help()
+				}
 				_, err := io.WriteString(cmd.OutOrStdout(), shortHelp)
 				return err
 			}
@@ -290,19 +347,41 @@ func newGenerateCmd(values *flagValues, generate func(context.Context, options, 
 			return generate(cmd.Context(), o, cmd.OutOrStdout())
 		},
 	}
+	var head, tail string
+	switch values.mode {
+	case "image":
+		cmd.Use = "image [options] <prompt>"
+		cmd.Short = "Generate images"
+		head, tail = imageUsageHead, imageUsageTail
+	case "video":
+		cmd.Use = "video [options] <prompt>"
+		cmd.Short = "Generate videos"
+		head, tail = videoUsageHead, videoUsageTail
+	default:
+		cmd.Use = "generate_media [options] <prompt>"
+		cmd.Long = "generate_media — Generate images, videos, speech, and music via Gemini."
+		cmd.Version = version
+		head, tail = rootUsageHead, rootUsageTail
+	}
 	groups := values.flagGroups()
 	for _, group := range groups {
 		cmd.Flags().AddFlagSet(group.flags)
 	}
-	cmd.SetUsageTemplate(rootUsageHead + groupedFlagUsages(groups) + rootUsageTail)
+	cmd.SetUsageTemplate(head + groupedFlagUsages(groups) + tail)
 	cmd.SetFlagErrorFunc(func(_ *cobra.Command, err error) error { return usageError{err} })
 	return cmd
 }
 
-// newRootCmd assembles the full command tree around its two side-effecting dependencies.
+// newRootCmd assembles the full command tree around its injected dependencies.
 func newRootCmd(generate func(context.Context, options, io.Writer) error, batchClient func() (*geminiClient, error), audioClient func() *geminiClient) *cobra.Command {
 	root := newGenerateCmd(&flagValues{}, generate)
-	root.AddCommand(newTTSCmd(audioClient, os.Stdin), newMusicCmd(audioClient, os.Stdin), newBatchCmd(batchClient))
+	root.AddCommand(
+		newGenerateCmd(&flagValues{mode: "image"}, generate),
+		newGenerateCmd(&flagValues{mode: "video"}, generate),
+		newTTSCmd(audioClient, os.Stdin),
+		newMusicCmd(audioClient, os.Stdin),
+		newBatchCmd(batchClient),
+	)
 	return root
 }
 

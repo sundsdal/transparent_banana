@@ -1,6 +1,6 @@
 # generate_media
 
-Generate images, videos, speech, and music via Gemini. The Go CLI is a fast, standalone binary with no runtime dependencies. Images are the default: image mode accepts PNG, JPEG, GIF, WebP, HEIC, HEIF, PDF, and video inputs and writes PNG or JPEG output. Add `--video` to create an MP4 with Gemini Omni from a prompt, images, or uploaded video. Optionally produce a transparent PNG using difference matting. Use `generate_media tts` for text to speech with Gemini 3.8 Flash TTS and Flash-Lite TTS. Use `generate_media music` for songs and clips with Lyria 3.5.
+Generate images, videos, speech, and music via Gemini. The Go CLI is a fast, standalone binary with no runtime dependencies. Use `generate_media image` to create PNG or JPEG images, or omit `image` for a bare prompt. Image mode accepts PNG, JPEG, GIF, WebP, HEIC, HEIF, PDF, and video inputs and can produce transparent PNGs using difference matting. Use `generate_media video` to create an MP4 with Gemini Omni from a prompt, images, or uploaded video. Use `generate_media tts` for text to speech with Gemini 3.8 Flash TTS and Flash-Lite TTS. Use `generate_media music` for songs and clips with Lyria 3.5.
 
 ## How transparency works
 
@@ -15,7 +15,7 @@ Requires Go 1.23 or later. The CLI is built on [Cobra](https://github.com/spf13/
 ```bash
 export GEMINI_API_KEY="your-key"
 ./build.sh
-./dist/generate_media "a cat with a hat"
+./dist/generate_media image "a cat with a hat"
 ```
 
 Run `./build.sh` again after changing Go source files. It builds the Go CLI at `dist/generate_media` and retains `dist/generate` and `dist/nanobanana` aliases for existing callers. `./go/build.sh` remains available when you only need its standalone output at `go/dist/generate_media`; that directory also gets both aliases. To put the new command on your PATH:
@@ -45,26 +45,37 @@ NANOBANANA_BUNDLE_KEY="your-key" ./build.sh
 
 ## Usage
 
+| Media | Command | Default output |
+|---|---|---|
+| Image | `generate_media image "a cat with a hat"` | `output.png` |
+| Video | `generate_media video "a cat waving"` | `output.mp4` |
+| Speech | `generate_media tts "Have a wonderful day!"` | `output.wav` |
+| Music | `generate_media music "an upbeat synth-pop song"` | `output.mp3` |
+
+For images, `generate_media "a cat with a hat"` is shorthand. Run
+`generate_media image --help`, `generate_media video --help`,
+`generate_media tts --help`, or `generate_media music --help` for options.
+If you run the binary from the repository, use `./dist/generate_media` in place of `generate_media`.
+
 ```bash
-./dist/generate_media "a cat with a hat"                          # image → output.png
-./dist/generate_media "a glass vase" -o vase.png --transparent    # transparent PNG (two API calls)
-./dist/generate_media "a phone wallpaper" -a 9:16 -m pro          # aspect ratio + model
-./dist/generate_media -i photo.jpg "remove the background"        # edit an image
-./dist/generate_media -i photo.jpg "the vase" --transparent       # extract with transparency
-./dist/generate_media -i a.png,b.png "combine into one scene"     # multiple input images
-./dist/generate_media "a cat waving" --video --duration 15         # 15-second video → output.mp4
-./dist/generate_media -i photo.jpg "make this scene move" --video -a 16:9 --resolution 720p -o scene.mp4
-./dist/generate_media --video --first-frame start.png --last-frame end.png "pan from sunrise to dusk" -o transition.mp4
-./dist/generate_media --video -i source.mp4 "make the lighting warmer" --task edit -o warm.mp4
-./dist/generate_media --video -i source.mp4,character.png "continue with this character" --task extend -o extended.mp4
-./dist/generate_media --video --session clip.json "a cat waves" -o cat.mp4
-./dist/generate_media --video --session clip.json "make the cat orange" -o orange-cat.mp4
-./dist/generate_media --video --session clip.json "continue the action" --task extend -o longer-cat.mp4
-./dist/generate_media "a city at dusk" --image-size 4K --thinking high --search both --text
-./dist/generate_media "continue the composition" --session scene.json -i sketch.png
+./dist/generate_media image "a glass vase" -o vase.png --transparent    # transparent PNG (two API calls)
+./dist/generate_media image "a phone wallpaper" -a 9:16 -m pro          # aspect ratio + model
+./dist/generate_media image -i photo.jpg "remove the background"        # edit an image
+./dist/generate_media image -i photo.jpg "the vase" --transparent       # extract with transparency
+./dist/generate_media image -i a.png,b.png "combine into one scene"     # multiple input images
+./dist/generate_media video "a cat waving" --duration 15                # 15-second video → output.mp4
+./dist/generate_media video -i photo.jpg "make this scene move" -a 16:9 --resolution 720p -o scene.mp4
+./dist/generate_media video --first-frame start.png --last-frame end.png "pan from sunrise to dusk" -o transition.mp4
+./dist/generate_media video -i source.mp4 "make the lighting warmer" --task edit -o warm.mp4
+./dist/generate_media video -i source.mp4,character.png "continue with this character" --task extend -o extended.mp4
+./dist/generate_media video --session clip.json "a cat waves" -o cat.mp4
+./dist/generate_media video --session clip.json "make the cat orange" -o orange-cat.mp4
+./dist/generate_media video --session clip.json "continue the action" --task extend -o longer-cat.mp4
+./dist/generate_media image "a city at dusk" --image-size 4K --thinking high --search both --text
+./dist/generate_media image "continue the composition" --session scene.json -i sketch.png
 ```
 
-Options can go before or after the prompt. Run `generate_media --help` (or `generate_media help`) for grouped options, `generate_media --version` for the build version, and `generate_media completion zsh` (or `bash`, `fish`, `powershell`) for a shell completion script. Because `help`, `tts`, `music`, `batch`, and `completion` are commands, pass a prompt that is one of those words, or that starts with a dash, after `--`: `generate_media -- help`. Mistakes in how a command is invoked exit with status 2; failed generations and API errors exit with status 1.
+Options can go before or after the prompt. Run `generate_media --help` for all commands, `generate_media --version` for the build version, and `generate_media completion zsh` (or `bash`, `fish`, `powershell`) for a shell completion script. If a bare prompt matches a command name or starts with a dash, put it after `--`, as in `generate_media -- video`. Usage errors exit with status 2. Failed generations and API errors exit with status 1.
 
 Video uses Gemini Omni 1.2 Flash by default, with synchronized speech, music, and sound effects described in the prompt. The default aspect ratio is `16:9` and the default resolution is `720p`. Use `--aspect 9:16` for portrait video. Set `--duration` to a whole number from 3 to 15 seconds for generation or editing. First-and-last-frame interpolation, extension, and Omni 1.1 support 3 to 10 seconds per turn. Omni infers the task from the prompt and inputs when you omit `--task`. Video mode accepts image and video inputs through `-i`. [Gemini Omni guide](https://ai.google.dev/gemini-api/docs/omni)
 
@@ -72,7 +83,7 @@ Video uses Gemini Omni 1.2 Flash by default, with synchronized speech, music, an
 
 Video `--session` creates or resumes a separate JSON session containing the model and last stored interaction ID. Existing sessions keep their original model when you omit `--model`. Keep the same session path and use a different `-o` path to retain older outputs. Use `--previous-interaction-id` to continue a stored interaction directly. When you also pass a session file, the ID must match the last stored interaction unless the session is new. Sessions, direct continuations, streams, and background jobs store interactions server-side. Interaction history can expire. Specify `--aspect`, `--resolution`, `--duration`, and `--task` on each turn as needed. Use `--response-json` to save the raw video API response.
 
-Use `--stream` to see progress during generation or retrieval. When combined with `--response-json`, the CLI saves the server's events as a JSON array. Use `--background` to submit a job and print its interaction ID. Retrieve the result with `generate_media --get-interaction-id ID -o clip.mp4`, or cancel a running job with `generate_media --cancel-interaction-id ID`. Gemini API requests use URI delivery by default. Use `--delivery inline` to receive the video in the response.
+Use `--stream` to see progress during generation or retrieval. When combined with `--response-json`, the CLI saves the server's events as a JSON array. Use `--background` to submit a job and print its interaction ID. Retrieve the result with `generate_media video --get-interaction-id ID -o clip.mp4`, or cancel a running job with `generate_media video --cancel-interaction-id ID`. Gemini API requests use URI delivery by default. Use `--delivery inline` to receive the video in the response.
 
 On the Gemini API, a new video can use up to six image references and three video references. Clips longer than 10 seconds can use one video reference. Each video reference can be up to three seconds long. Extension can produce up to 30 seconds total. Google applies regional restrictions to editing or extending uploaded videos. [Gemini Omni limitations](https://ai.google.dev/gemini-api/docs/omni#limitations)
 
@@ -81,11 +92,11 @@ On the Gemini API, a new video can use up to six image references and three vide
 Use `--vertex-project PROJECT` with a project that has the Vertex AI API enabled. Authenticate with `gcloud auth login` or supply `GOOGLE_CLOUD_ACCESS_TOKEN`. Pass the same project when resuming a session or retrieving a job. Cloud input media can be local files within the inline request budget or `gs://` object URIs. Cloud responses default to inline delivery. Set `--gcs-output gs://bucket/prefix/` for URI delivery and the CLI will download the resulting MP4 from Cloud Storage. [Google Cloud video guide](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/video/overview)
 
 ```bash
-./dist/generate_media --vertex-project my-project --seed 42 --label team=media \
+./dist/generate_media video --vertex-project my-project --seed 42 --label team=media \
   --duration 15 --resolution 720p --session clip.json "A paper boat drifting down a stream"
-./dist/generate_media --vertex-project my-project --task upscale --session clip.json \
+./dist/generate_media video --vertex-project my-project --task upscale --session clip.json \
   --resolution 4k --gcs-output gs://my-bucket/renders/ -o boat-4k.mp4
-./dist/generate_media --vertex-project my-project --task upscale \
+./dist/generate_media video --vertex-project my-project --task upscale \
   -i gs://my-bucket/draft.mp4 --resolution 1080p -o draft-1080p.mp4
 ```
 
@@ -97,9 +108,8 @@ Standalone upscaling uses a 360p or 720p input up to 15 seconds long. Choose 720
 |---|---|
 | `-i, --input <paths>` | Repeat or comma-separate inputs: images and video for either mode; PDF for image mode only |
 | `-o, --output <path>` | Output file path: PNG/JPEG for images (default: `output.png`), MP4 for video (default: `output.mp4`) |
-| `-m, --model <name>` | Model alias or full ID (default: `flash`) |
+| `-m, --model <name>` | Model alias or full ID (`flash` for images or `omni` for videos by default) |
 | `-a, --aspect <ratio>` | Aspect ratio (e.g. `16:9`, `1:1`, `9:16`) |
-| `--video` | Generate an MP4 with Gemini Omni |
 | `--resolution <value>` | Image size `1K`/`2K`/`4K`, or video resolution `360p`/`720p`/`1080p`/`4k` |
 | `--image-size <value>` | Image size: `1K`, `2K`, or `4K` (`--resolution` also accepts these in image mode) |
 | `--thinking <level>` | Nano Banana 2.1 thinking: `minimal`, `medium`, or `high` |
@@ -127,7 +137,7 @@ Standalone upscaling uses a 360p or 720p input up to 15 seconds long. Choose 720
 | `--save-intermediates` | Save white/black intermediate images |
 | `--timings` | Report API, local processing, and total time (Go CLI) |
 | `-h, --help` | Show help for the command |
-| `--version` | Show the build version |
+| `--version` | Show the build version from the top-level command |
 
 ## Models
 
@@ -137,12 +147,12 @@ Standalone upscaling uses a 360p or 720p input up to 15 seconds long. Choose 720
 | `flash-lite` | `gemini-3.1-flash-lite-image` | Recommended for speed |
 | `pro` | `gemini-3-pro-image` | Nano Banana Pro, highest quality |
 | `flash-2` | `gemini-2.5-flash-image` | Legacy |
-| `omni` | `gemini-omni-1.2-flash` | Default for `--video` |
+| `omni` | `gemini-omni-1.2-flash` | Default video model |
 | `omni-1.1` | `gemini-omni-1.1-flash` | Previous video model |
 
-Use Lite with `./dist/generate_media "a cat with a hat" -m flash-lite` when speed matters.
+Use Lite with `./dist/generate_media image "a cat with a hat" -m flash-lite` when speed matters.
 
-For example, `./dist/generate_media "a cat with a hat" -m flash-lite --timings` measures where time is spent. Direct image generation uses one API call. Transparency uses two sequential calls because the black-background edit depends on the white-background result. Video generation can take multiple requests while Gemini prepares and serves the MP4.
+Use `./dist/generate_media image "a cat with a hat" -m flash-lite --timings` to measure where time is spent. Direct image generation uses one API call. Transparency uses two sequential calls because the black-background edit depends on the white-background result. Video generation can take multiple requests while Gemini prepares and serves the MP4.
 
 Image generation saves every returned image: the first at `-o`, then `-2`, `-3`, and so on. If a response contains text or multiple images, an ordered Markdown result is saved beside the output. Search grounding creates a `-grounding.html` attribution file and prints source page URLs. Nano Banana 2.1 accepts up to 14 input images. Video inputs can be MP4, M4V, MPEG, MPG, MOV, AVI, FLV, WebM, WMV, or 3GP. In image mode, `--session` stores the model's original response content so later turns can reuse its thought signatures; it cannot be combined with `--transparent`. Uploaded Files API inputs expire after 48 hours; start a new image session if its earlier video, PDF, or large-image file references have expired.
 

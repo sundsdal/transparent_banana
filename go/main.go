@@ -41,19 +41,24 @@ type options struct {
 
 // validate resolves the model, mode, prompt, and defaults from parsed flags and
 // rejects option combinations before any network request.
-func (o *options) validate(positional []string, explicitOutput bool) error {
+func (o *options) validate(positional []string, explicitOutput bool, mode string) error {
 	if id, ok := models[o.model]; ok {
 		o.model = id
 	}
-	if o.video || o.vertexProject != "" || o.getInteractionID != "" || o.cancelInteractionID != "" {
-		if o.explicitModel && !strings.HasPrefix(o.model, "gemini-omni-") {
-			return errors.New("--video requires an Omni model")
+	videoModel := strings.HasPrefix(o.model, "gemini-omni-")
+	if mode == "image" && videoModel {
+		return errors.New("the image command requires an image model")
+	}
+	if mode == "video" || o.vertexProject != "" || o.getInteractionID != "" || o.cancelInteractionID != "" {
+		if o.explicitModel && !videoModel {
+			return errors.New("video generation requires an Omni model")
 		}
 		if !o.explicitModel {
 			o.model = defaultVideoModel
 		}
+		videoModel = true
 	}
-	o.video = strings.HasPrefix(o.model, "gemini-omni-")
+	o.video = videoModel
 	if o.video && (o.imageSize != "" || o.thinking != "" || o.includeThoughts || o.search != "" || o.text) {
 		return errors.New("image options cannot be used with an Omni video model")
 	}
