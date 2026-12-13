@@ -1,15 +1,9 @@
 ---
-description: Generate a transparent PNG using Gemini and difference matting
+description: Generate a transparent PNG using Nano Banana 3
 allowed-tools: Bash(*), Read, Glob, AskUserQuestion
 ---
 
-You are helping the user generate a transparent PNG image using the transparent-banana tool. This tool uses Gemini image generation and a difference matting technique to produce clean transparency.
-
-## How it works
-
-1. Generates (or extracts) an object on a **white** background
-2. Edits that image to have a **black** background
-3. Computes the alpha channel mathematically from the difference between the two
+You are helping the user generate a transparent PNG image using the transparent-banana tool. Use Nano Banana 3 (`gemini-nano-banana-3`) for native RGBA PNG output in one generation request. This requires paid Gemini API access.
 
 ## Setup check
 
@@ -44,15 +38,11 @@ Based on the mode, gather the needed information conversationally:
 ### For Generate mode:
 - **Prompt** (required): What to generate (e.g., "a futuristic helmet", "a glass vase with flowers")
 - **Output path** (optional, default: output.png): Where to save the result
-- **Model** (optional, default: gemini-3.1-flash-image): Which Gemini model to use
-- **Save intermediates** (optional, default: no): Whether to save the white/black intermediate images
 
 ### For Extract mode:
 - **Input image path** (required): Path to the source image
 - **Prompt** (required): What object to extract (e.g., "the vase", "the person on the left")
 - **Output path** (optional, default: output.png)
-- **Model** (optional, default: gemini-3.1-flash-image)
-- **Save intermediates** (optional, default: no)
 
 ### For Alpha only mode:
 - **White image path** (required): Path to white-background image
@@ -69,11 +59,11 @@ Example commands:
 # Generate mode
 cd ${CLAUDE_PLUGIN_ROOT}/scripts && npx tsx transparent-banana.ts "a futuristic helmet" -o /path/to/output.png
 
-# Generate with intermediates saved
-cd ${CLAUDE_PLUGIN_ROOT}/scripts && npx tsx transparent-banana.ts "a glass vase" -o /path/to/output.png --save-intermediates
+# Generate a 4K PNG
+cd ${CLAUDE_PLUGIN_ROOT}/scripts && npx tsx transparent-banana.ts "a glass vase" -o /path/to/output.png --image-size 4K
 
 # Extract mode
-cd ${CLAUDE_PLUGIN_ROOT}/scripts && npx tsx transparent-banana.ts -i /path/to/photo.jpg "the vase" -o /path/to/output.png
+cd ${CLAUDE_PLUGIN_ROOT}/scripts && npx tsx transparent-banana.ts -i /path/to/photo.jpg "Isolate the vase" -o /path/to/output.png
 
 # Alpha only mode
 cd ${CLAUDE_PLUGIN_ROOT}/scripts && npx tsx transparent-banana.ts --white /path/to/white.png --black /path/to/black.png -o /path/to/output.png
@@ -83,14 +73,5 @@ Important:
 - Always use absolute paths for input/output files (resolve relative to the user's working directory)
 - The script must be run from `${CLAUDE_PLUGIN_ROOT}/scripts/` so it finds its node_modules
 - If GEMINI_API_KEY is missing and the user needs generate/extract mode, tell them to set it: `export GEMINI_API_KEY="your-key"`
-- The process can take 30-60 seconds per Gemini API call (there are 2 calls for generate/extract mode)
-- Report the output file path when done
-
-## Available models
-
-| Model | ID | Notes |
-|---|---|---|
-| **Nano Banana 2** (default) | `gemini-3.1-flash-image` | Balanced quality and speed |
-| Nano Banana 2 Lite | `gemini-3.1-flash-lite-image` | Fast and economical, 1K output |
-| Nano Banana Pro | `gemini-3-pro-image` | Highest quality, uses advanced reasoning |
-| Gemini 2.5 Flash | `gemini-2.5-flash-image` | Legacy |
+- Use `--image-size` with `1K`, `2K`, `4K` or `8K` when requested.
+- Report the output file path when done.

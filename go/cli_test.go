@@ -36,15 +36,15 @@ func isUsageError(err error) bool {
 
 func TestCLIGeneratesWithFlagsAroundPrompt(t *testing.T) {
 	for _, args := range [][]string{
-		{"-m", "flash-lite", "a cat", "-a", "9:16", "-i", "a.png", "--input=b.png,c.png"},
-		{"a cat", "--model=flash-lite", "-a9:16", "-ia.png", "-i", "b.png,c.png"},
+		{"-m", "nb3", "a cat", "-a", "9:16", "-i", "a.png", "--input=b.png,c.png"},
+		{"a cat", "--model=nb3", "-a9:16", "-ia.png", "-i", "b.png,c.png"},
 	} {
 		_, generated, err := runCLI(args...)
 		if err != nil || len(generated) != 1 {
 			t.Fatalf("%v: generated %d, err %v", args, len(generated), err)
 		}
 		o := generated[0]
-		if o.prompt != "a cat" || o.model != models["flash-lite"] || o.aspect != "9:16" || o.input != "a.png,b.png,c.png" || o.output != "output.png" {
+		if o.prompt != "a cat" || o.model != models["nb3"] || o.aspect != "9:16" || o.input != "a.png,b.png,c.png" || o.output != "output.png" {
 			t.Fatalf("%v: options %+v", args, o)
 		}
 	}
@@ -59,8 +59,8 @@ func TestCLIMediaSubcommands(t *testing.T) {
 		{[]string{"a cat"}, options{prompt: "a cat", model: defaultModel, output: "output.png"}},
 		{[]string{"video", "a cat waving"}, options{prompt: "a cat waving", model: defaultVideoModel, output: "output.mp4", video: true}},
 		{
-			[]string{"image", "-m", "flash-lite", "a cat", "-a", "9:16"},
-			options{prompt: "a cat", model: models["flash-lite"], output: "output.png", aspect: "9:16"},
+			[]string{"image", "-m", "nb3", "a cat", "-a", "9:16"},
+			options{prompt: "a cat", model: models["nb3"], output: "output.png", aspect: "9:16"},
 		},
 		{
 			[]string{"video", "--duration", "5", "a cat", "--resolution", "720p"},
@@ -89,7 +89,7 @@ func TestCLIMediaSubcommands(t *testing.T) {
 		{"cat", "--video"},
 		{"image", "cat", "--model", "omni"},
 		{"image", "cat", "--duration", "5"},
-		{"video", "cat", "--model", "flash"},
+		{"video", "cat", "--model", "nb3"},
 		{"video", "cat", "--image-size", "2K"},
 		{"video", "cat", "--transparent"},
 	} {
@@ -225,7 +225,7 @@ func TestCLIBatchNeedsKeyOnlyForValidCommands(t *testing.T) {
 		{"batch", "status", "batches/abc"},
 		{"batch", "cancel", "batches/abc"},
 		{"batch", "download", "batches/abc", "--output-dir", "out"},
-		{"batch", "submit", "requests.jsonl", "--name", "my batch", "-m", "flash"},
+		{"batch", "submit", "requests.jsonl", "--name", "my batch", "-m", "nb3"},
 	} {
 		_, _, err := runCLI(args...)
 		if err == nil || isUsageError(err) || err.Error() != missingAPIKeyMessage {

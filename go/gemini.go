@@ -40,10 +40,14 @@ type geminiContent struct {
 	Parts []geminiPart `json:"parts"`
 }
 
+type imageMetadata struct {
+	ReferenceType string `json:"referenceType"`
+}
 type geminiPart struct {
-	Text       string            `json:"text,omitempty"`
-	InlineData *geminiInlineData `json:"inlineData,omitempty"`
-	FileData   *geminiFileData   `json:"fileData,omitempty"`
+	ImageMetadata *imageMetadata    `json:"imageMetadata,omitempty"`
+	Text          string            `json:"text,omitempty"`
+	InlineData    *geminiInlineData `json:"inlineData,omitempty"`
+	FileData      *geminiFileData   `json:"fileData,omitempty"`
 }
 
 type geminiInlineData struct {
@@ -57,7 +61,10 @@ type geminiGenerationConfig struct {
 }
 
 type geminiImageConfig struct {
-	AspectRatio string `json:"aspectRatio"`
+	AspectRatio string `json:"aspectRatio,omitempty"`
+	ImageSize   string `json:"imageSize,omitempty"`
+	Background  string `json:"background,omitempty"`
+	Task        string `json:"task,omitempty"`
 }
 
 type geminiResponse struct {

@@ -18,8 +18,8 @@ import (
 )
 
 type imageRequestOptions struct {
-	Aspect, Size, Thinking, Search string
-	IncludeThoughts, Text          bool
+	Aspect, Size, Thinking, Search, Background, Task string
+	IncludeThoughts, Text                            bool
 }
 
 type imageSegment struct {
@@ -30,6 +30,7 @@ type imageSegment struct {
 }
 
 type imageGenerationResult struct {
+	SVG              []byte
 	RawResponse      []byte
 	ModelContent     json.RawMessage
 	Images           []imageData
@@ -51,25 +52,19 @@ func buildImageRequest(model string, contents []json.RawMessage, opts imageReque
 		return nil, errors.New("model and content are required")
 	}
 	modalities := []string{"IMAGE"}
-	if opts.Text {
+	if opts.Text || opts.Task == "SVG_LAYERING" {
 		modalities = []string{"TEXT", "IMAGE"}
 	}
 	config := struct {
-		ResponseModalities []string `json:"responseModalities"`
-		ImageConfig        *struct {
-			AspectRatio string `json:"aspectRatio,omitempty"`
-			ImageSize   string `json:"imageSize,omitempty"`
-		} `json:"imageConfig,omitempty"`
-		ThinkingConfig *struct {
+		ResponseModalities []string           `json:"responseModalities"`
+		ImageConfig        *geminiImageConfig `json:"imageConfig,omitempty"`
+		ThinkingConfig     *struct {
 			ThinkingLevel   string `json:"thinkingLevel,omitempty"`
 			IncludeThoughts bool   `json:"includeThoughts,omitempty"`
 		} `json:"thinkingConfig,omitempty"`
 	}{ResponseModalities: modalities}
-	if opts.Aspect != "" || opts.Size != "" {
-		config.ImageConfig = &struct {
-			AspectRatio string `json:"aspectRatio,omitempty"`
-			ImageSize   string `json:"imageSize,omitempty"`
-		}{AspectRatio: opts.Aspect, ImageSize: opts.Size}
+	if opts.Aspect != "" || opts.Size != "" || opts.Background != "" || opts.Task != "" {
+		config.ImageConfig = &geminiImageConfig{AspectRatio: opts.Aspect, ImageSize: opts.Size, Background: opts.Background, Task: opts.Task}
 	}
 	if opts.Thinking != "" || opts.IncludeThoughts {
 		config.ThinkingConfig = &struct {
@@ -152,7 +147,7 @@ func (c *geminiClient) generateImageAdvanced(ctx context.Context, request imageG
 }
 
 func decodeImageResponse(body []byte) (imageGenerationResult, error) {
-	result := imageGenerationResult{RawResponse: append([]byte(nil), body...)}
+	result := imageGenerationResult{RawResponse: body}
 	var response struct {
 		PromptFeedback geminiPromptFeedback `json:"promptFeedback"`
 		Candidates     []struct {
@@ -189,7 +184,7 @@ func decodeImageResponse(body []byte) (imageGenerationResult, error) {
 			return result, fmt.Errorf("decode Gemini image content: %w", err)
 		}
 		if len(result.ModelContent) == 0 {
-			result.ModelContent = append(json.RawMessage(nil), candidate.Content...)
+			result.ModelContent = candidate.Content
 			result.Grounding = append(json.RawMessage(nil), candidate.GroundingMetadata...)
 			result.SearchEntryPoint = searchEntryPoint(result.Grounding)
 		}
@@ -213,6 +208,13 @@ func decodeImageResponse(body []byte) (imageGenerationResult, error) {
 			if part.Thought {
 				result.ThoughtImages = append(result.ThoughtImages, imageData{Data: data, MIMEType: part.InlineData.MIMEType})
 				result.Segments = append(result.Segments, imageSegment{Kind: "image", ImageIndex: len(result.ThoughtImages), Thought: true})
+				continue
+			}
+			if strings.EqualFold(part.InlineData.MIMEType, "image/svg+xml") {
+				if result.SVG != nil {
+					return result, errors.New("multiple SVGs in one response")
+				}
+				result.SVG = data
 				continue
 			}
 			result.Images = append(result.Images, imageData{Data: data, MIMEType: part.InlineData.MIMEType})
@@ -256,17 +258,15 @@ func searchEntryPoint(grounding json.RawMessage) string {
 
 func imageContent(prompt string, parts []geminiPart) (json.RawMessage, error) {
 	all := make([]geminiPart, 0, len(parts)+1)
-	all = append(all, geminiPart{Text: prompt})
+	if prompt != "" {
+		all = append(all, geminiPart{Text: prompt})
+	}
 	all = append(all, parts...)
 	content, err := json.Marshal(geminiContent{Role: "user", Parts: all})
 	if err != nil {
 		return nil, fmt.Errorf("encode image prompt: %w", err)
 	}
 	return content, nil
-}
-
-func imageInline(data imageData) geminiPart {
-	return geminiPart{InlineData: &geminiInlineData{MIMEType: data.MIMEType, Data: base64.StdEncoding.EncodeToString(data.Data)}}
 }
 
 func numberedImagePath(output string, number int) string {
@@ -284,6 +284,11 @@ func saveImageResult(output string, result imageGenerationResult, responseJSON s
 		}
 	}
 	stem := strings.TrimSuffix(output, filepath.Ext(output))
+	if len(result.SVG) > 0 {
+		if err := atomicWriteFile(stem+".svg", result.SVG, 0o644); err != nil {
+			return err
+		}
+	}
 	if len(result.Images) > 1 || result.hasVisibleText() {
 		var manifest strings.Builder
 		manifest.WriteString("# Generated result\n\n")

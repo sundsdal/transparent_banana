@@ -1,14 +1,13 @@
 {
   "name": "transparent-nano-banana",
   "version": "1.0.0",
-  "description": "CLI tool to generate transparent PNG images using Nano Banana 2 and difference matting",
+  "description": "CLI tool to generate transparent PNG images using Nano Banana 3",
   "type": "module",
   "scripts": {
     "build": "tsc",
     "generate": "tsx transparent-banana.ts"
   },
   "dependencies": {
-    "@google/genai": "^1.0.0",
     "sharp": "^0.33.5"
   },
   "devDependencies": {

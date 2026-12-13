@@ -14,7 +14,7 @@ import (
 
 func TestGeminiGenerateSendsExpectedRequestAndParsesImage(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPost || r.URL.Path != "/models/gemini-3.1-flash-image:generateContent" {
+		if r.Method != http.MethodPost || r.URL.Path != "/models/gemini-nano-banana-3:generateContent" {
 			t.Errorf("request = %s %s", r.Method, r.URL.Path)
 			http.Error(w, "unexpected request", http.StatusBadRequest)
 			return
@@ -57,7 +57,7 @@ func TestGeminiGenerateSendsExpectedRequestAndParsesImage(t *testing.T) {
 	defer server.Close()
 
 	client := geminiClient{apiKey: "test-key", baseURL: server.URL, httpClient: server.Client()}
-	got, err := client.generate(context.Background(), "gemini-3.1-flash-image", "draw a banana", []imageData{{Data: []byte("pixels"), MIMEType: "image/png"}}, "16:9")
+	got, err := client.generate(context.Background(), "gemini-nano-banana-3", "draw a banana", []imageData{{Data: []byte("pixels"), MIMEType: "image/png"}}, "16:9")
 	if err != nil {
 		t.Fatal(err)
 	}
