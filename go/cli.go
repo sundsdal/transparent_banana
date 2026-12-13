@@ -59,10 +59,7 @@ Commands:{{range .Commands}}{{if (or .IsAvailableCommand (eq .Name "help"))}}
 
 const rootUsageTail = `
 Models:
-  flash       gemini-nano-banana-2.1       Nano Banana 2.1 (default)
-  flash-lite  gemini-3.1-flash-lite-image  Nano Banana 2 Lite (fastest)
-  pro         gemini-3-pro-image           Nano Banana Pro
-  flash-2     gemini-2.5-flash-image       Legacy
+  nb3         gemini-nano-banana-3         Nano Banana 3 (paid tier, default)
   omni        gemini-omni-1.2-flash        Default video model
   omni-1.1    gemini-omni-1.1-flash        Previous video model
 
@@ -88,14 +85,14 @@ Image and video sessions use separate JSON files. Specify output settings each
 turn; they are not saved in the session. Without --task, Gemini infers the video
 task from the prompt.
 
-GEMINI_API_KEY overrides the bundled key. Transparent images need two
-sequential API calls; direct image generation or editing needs one.
+GEMINI_API_KEY overrides the bundled key. Images, including transparent PNGs, use one generation request.
 Use "generate_media -- <prompt>" when the prompt is a command name or starts
 with a dash.
 `
 
 const imageUsageHead = `Usage:
   generate_media image [options] <prompt>
+  generate_media image --upscale -i <paths> [--image-size 2K|4K|8K]
   generate_media [options] <prompt>
 `
 
@@ -161,15 +158,15 @@ func (v *flagValues) flagGroups() []flagGroup {
 	o := &v.o
 
 	input := "Images or videos. Image mode also supports PDF"
-	output := "Output PNG/JPEG or MP4 (default: output.png/output.mp4)"
-	model := "Alias or full model ID (default: flash for image, omni for video)"
-	resolution := "Image size 1K/2K/4K or video 360p/720p/1080p/4k"
+	output := "Output PNG/JPEG/SVG or MP4 (default: output.png/output.mp4)"
+	model := "Alias or full model ID (default: nb3 for image, omni for video)"
+	resolution := "Image size 1K/2K/4K/8K or video 360p/720p/1080p/4k"
 	switch v.mode {
 	case "image":
 		input = "Images, videos, or PDFs"
-		output = "Output PNG/JPEG (default: output.png)"
-		model = "Image model alias or full ID (default: flash)"
-		resolution = "Image size: 1K, 2K, or 4K"
+		output = "Output PNG/JPEG/SVG (default: output.png)"
+		model = "Image model alias or full ID (default: nb3, Nano Banana 3)"
+		resolution = "Image size: 1K, 2K, 4K, or 8K"
 	case "video":
 		input = "Images or videos"
 		output = "Output MP4 (default: output.mp4)"
@@ -192,13 +189,17 @@ func (v *flagValues) flagGroups() []flagGroup {
 
 	if v.mode != "video" {
 		group("Image")
-		str(&o.imageSize, "image-size", "", "value", "Image size: 1K, 2K, or 4K")
+		str(&o.imageSize, "image-size", "", "value", "Image size: 1K, 2K, 4K, or 8K")
 		str(&o.thinking, "thinking", "", "level", "Image thinking: minimal, medium, or high")
 		flag(&o.includeThoughts, "include-thoughts", "Save model thoughts separately when available")
 		str(&o.search, "search", "", "mode", "Ground image with web, image, or both search")
 		flag(&o.text, "text", "Request text alongside images; accept text-only output")
-		flag(&o.transparent, "transparent", "Produce a transparent PNG using difference matting")
-		flag(&o.intermediates, "save-intermediates", "Save white/black images beside the output")
+		flag(&o.transparent, "transparent", "Request native transparent PNG output")
+		flag(&o.opaque, "opaque", "Force an opaque background (default: auto)")
+		flag(&o.upscale, "upscale", "Upscale images without a prompt (default: 2K)")
+		str(&o.mask, "mask", "", "path", "PNG mask for a single input image (white edits, black preserves)")
+		fs.IntVar(&o.layers, "layers", 0, "Split one image into 3 to 6 registered PNG layers")
+		placeholder("layers", "count")
 	}
 	if v.mode == "image" {
 		return groups
@@ -298,6 +299,9 @@ func (v *flagValues) options(flags *pflag.FlagSet, positional []string) (options
 			o.labels = make(map[string]string)
 		}
 		o.labels[key] = label
+	}
+	if flags.Changed("layers") && o.layers == 0 {
+		return o, errors.New("--layers must be 3 to 6")
 	}
 	o.explicitModel = flags.Changed("model")
 	if !o.explicitModel {

@@ -37,11 +37,11 @@ func TestResolveAPIKey(t *testing.T) {
 
 func TestParseArgs(t *testing.T) {
 	for _, args := range [][]string{
-		{"-m", "flash-lite", "a cat", "-a", "9:16"},
-		{"a cat", "--model=flash-lite", "--aspect=9:16"},
+		{"-m", "nb3", "a cat", "-a", "9:16"},
+		{"a cat", "--model=nb3", "--aspect=9:16"},
 	} {
 		o, err := parseArgs(args)
-		if err != nil || o.model != models["flash-lite"] || o.prompt != "a cat" || o.aspect != "9:16" {
+		if err != nil || o.model != models["nb3"] || o.prompt != "a cat" || o.aspect != "9:16" {
 			t.Fatalf("parse %v: %+v, %v", args, o, err)
 		}
 	}
@@ -128,7 +128,7 @@ func TestParseAdvancedImageArgs(t *testing.T) {
 		{"cat", "--image-size", "2K", "--resolution", "4K"},
 		{"cat", "--thinking", "low"},
 		{"cat", "--search", "videos"},
-		{"cat", "--session", "turns.json", "--transparent"},
+		{"cat", "--opaque", "--transparent"},
 		{"cat", "-m", "flash-lite", "--thinking", "high"},
 		{"cat", "-m", "omni", "--thinking", "high"},
 		{"cat", "-m", "gemini-omni-1.1-flash", "--text"},
@@ -154,14 +154,10 @@ func TestImageArtifactPathCollisions(t *testing.T) {
 		{name: "grounding without search", output: "result.png", flag: "--session", path: "result-grounding.html", collision: true},
 		{name: "thought markdown", output: "result.png", flag: "--response-json", path: "result-thoughts.md", extra: []string{"--include-thoughts"}, collision: true},
 		{name: "thought image", output: "result.png", flag: "--session", path: "result-thought-12.png", extra: []string{"--include-thoughts"}, collision: true},
-		{name: "transparent white", output: "result.png", flag: "--response-json", path: "result-white.png", extra: []string{"--transparent", "--save-intermediates"}, collision: true},
-		{name: "transparent black", output: "result.png", flag: "--response-json", path: "result-black.png", extra: []string{"--transparent", "--save-intermediates"}, collision: true},
-		{name: "transparent white grounding", output: "result.png", flag: "--response-json", path: "result-white-grounding.html", extra: []string{"--transparent"}, collision: true},
-		{name: "transparent black grounding", output: "result.png", flag: "--response-json", path: "result-black-grounding.html", extra: []string{"--transparent"}, collision: true},
 		{name: "transparent thought image", output: "result.png", flag: "--response-json", path: "result-thought-1.png", extra: []string{"--transparent", "--include-thoughts"}, collision: true},
 		{name: "inactive thought file", output: "result.png", flag: "--response-json", path: "result-thoughts.md"},
 		{name: "inactive intermediate", output: "result.png", flag: "--response-json", path: "result-white.png", extra: []string{"--transparent"}},
-		{name: "transparent single final image", output: "result.png", flag: "--response-json", path: "result-2.png", extra: []string{"--transparent"}},
+		{name: "transparent numbered output", output: "result.png", flag: "--response-json", path: "result-2.png", extra: []string{"--transparent"}, collision: true},
 		{name: "noncanonical image number", output: "result.png", flag: "--response-json", path: "result-02.png"},
 		{name: "signed image number", output: "result.png", flag: "--response-json", path: "result-+2.png"},
 	} {
@@ -298,7 +294,7 @@ func TestDirectPipeline(t *testing.T) {
 		t.Fatal(err)
 	}
 	f := &fakeGenerator{results: []imageData{im}}
-	o := options{prompt: "make blue", model: models["flash-lite"], input: input, output: filepath.Join(dir, "out.png"), aspect: "4:3", timings: true}
+	o := options{prompt: "make blue", model: models["nb3"], input: input, output: filepath.Join(dir, "out.png"), aspect: "4:3", timings: true}
 	var log bytes.Buffer
 	if err := run(context.Background(), o, f, &log); err != nil {
 		t.Fatal(err)
@@ -312,41 +308,6 @@ func TestDirectPipeline(t *testing.T) {
 	}
 	if !strings.Contains(log.String(), "Timing: API") {
 		t.Fatal("missing timing output")
-	}
-}
-
-func TestTransparentPipeline(t *testing.T) {
-	white := fixtureImage(t, color.NRGBA{R: 255, G: 255, B: 255, A: 255})
-	black := fixtureImage(t, color.NRGBA{A: 255})
-	f := &fakeGenerator{results: []imageData{white, black}}
-	o := options{prompt: "a vase", model: defaultModel, output: filepath.Join(t.TempDir(), "vase.png"), transparent: true, intermediates: true, aspect: "1:1"}
-	if err := run(context.Background(), o, f, io.Discard); err != nil {
-		t.Fatal(err)
-	}
-	if len(f.calls) != 2 || len(f.calls[1].images) != 1 || !bytes.Equal(f.calls[1].images[0].Data, white.Data) {
-		t.Fatal("second call must edit first result")
-	}
-	if f.calls[0].aspect != "1:1" || f.calls[1].aspect != "1:1" {
-		t.Fatal("aspect ratio lost")
-	}
-	wp, bp := intermediatePaths(o.output)
-	for _, p := range []string{o.output, wp, bp} {
-		if _, err := os.Stat(p); err != nil {
-			t.Fatal(err)
-		}
-	}
-	file, err := os.Open(o.output)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer file.Close()
-	img, err := png.Decode(file)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, _, _, a := img.At(0, 0).RGBA()
-	if a != 0 {
-		t.Fatalf("background alpha=%d", a)
 	}
 }
 

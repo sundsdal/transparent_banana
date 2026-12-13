@@ -14,29 +14,28 @@ import (
 
 var bundledAPIKey string
 
-const defaultModel = "gemini-nano-banana-2.1"
+const defaultModel = "gemini-nano-banana-3"
 const defaultVideoModel = "gemini-omni-1.2-flash"
 const legacyVideoModel = "gemini-omni-1.1-flash"
 
 var models = map[string]string{
-	"flash":      defaultModel,
-	"flash-lite": "gemini-3.1-flash-lite-image",
-	"pro":        "gemini-3-pro-image",
-	"flash-2":    "gemini-2.5-flash-image",
-	"omni":       defaultVideoModel,
-	"omni-1.1":   legacyVideoModel,
+	"nb3":      defaultModel,
+	"omni":     defaultVideoModel,
+	"omni-1.1": legacyVideoModel,
 }
 
 type options struct {
-	prompt, input, output, model, aspect, resolution, duration string
-	imageSize, thinking, search, session, responseJSON         string
-	task, firstFrame, lastFrame, previousInteractionID         string
-	vertexProject, gcsOutput, delivery, getInteractionID       string
-	vertexTraffic, cancelInteractionID                         string
-	seed                                                       *int32
-	labels                                                     map[string]string
-	transparent, intermediates, timings, help, video, text     bool
-	includeThoughts, stream, background, explicitModel         bool
+	prompt, input, output, model, aspect, resolution, duration    string
+	imageSize, thinking, search, session, responseJSON            string
+	task, firstFrame, lastFrame, previousInteractionID            string
+	vertexProject, gcsOutput, delivery, getInteractionID          string
+	vertexTraffic, cancelInteractionID                            string
+	seed                                                          *int32
+	labels                                                        map[string]string
+	mask                                                          string
+	layers                                                        int
+	transparent, opaque, upscale, svg, timings, help, video, text bool
+	includeThoughts, stream, background, explicitModel            bool
 }
 
 // validate resolves the model, mode, prompt, and defaults from parsed flags and
@@ -59,15 +58,16 @@ func (o *options) validate(positional []string, explicitOutput bool, mode string
 		videoModel = true
 	}
 	o.video = videoModel
-	if o.video && (o.imageSize != "" || o.thinking != "" || o.includeThoughts || o.search != "" || o.text) {
+	if o.video && (o.mask != "" || o.layers != 0 || o.upscale || o.opaque || o.imageSize != "" || o.thinking != "" || o.includeThoughts || o.search != "" || o.text) {
 		return errors.New("image options cannot be used with an Omni video model")
 	}
 	if strings.ContainsAny(o.model, "/?# \t\n") {
 		return errors.New("invalid model ID")
 	}
+	promptOptional := o.upscale || (o.video && (o.task == "upscale" || o.getInteractionID != "" || o.cancelInteractionID != ""))
 	if len(positional) == 1 && strings.TrimSpace(positional[0]) != "" {
 		o.prompt = positional[0]
-	} else if len(positional) != 0 || !o.video || (o.task != "upscale" && o.getInteractionID == "" && o.cancelInteractionID == "") {
+	} else if len(positional) != 0 || !promptOptional {
 		return errors.New("provide one quoted, nonempty prompt")
 	}
 	validAspects := []string{"1:1", "1:4", "1:8", "2:3", "3:2", "3:4", "4:1", "4:3", "4:5", "5:4", "8:1", "9:16", "16:9", "21:9"}
@@ -102,8 +102,8 @@ func (o *options) validate(positional []string, explicitOutput bool, mode string
 		}
 		o.imageSize = o.resolution
 	}
-	if o.imageSize != "" && !containsValue([]string{"1K", "2K", "4K"}, o.imageSize) {
-		return errors.New("image size must be 1K, 2K, or 4K")
+	if o.imageSize != "" && !containsValue([]string{"1K", "2K", "4K", "8K"}, o.imageSize) {
+		return errors.New("image size must be 1K, 2K, 4K, or 8K")
 	}
 	if o.thinking != "" && !containsValue([]string{"minimal", "medium", "high"}, o.thinking) {
 		return errors.New("thinking level must be minimal, medium, or high")
@@ -111,18 +111,18 @@ func (o *options) validate(positional []string, explicitOutput bool, mode string
 	if o.search != "" && !containsValue([]string{"web", "image", "both", "none"}, o.search) {
 		return errors.New("search mode must be web, image, both, or none")
 	}
-	if o.session != "" && o.transparent {
-		return errors.New("--session cannot be combined with --transparent")
+	if o.model != defaultModel {
+		return fmt.Errorf("unsupported image model %q, use nb3 (%s)", o.model, defaultModel)
 	}
-	if o.model != defaultModel && (o.thinking != "" || o.includeThoughts || o.search != "") {
-		return errors.New("thinking and search options require the default Nano Banana 2.1 model")
+	if err := o.validateImageTask(); err != nil {
+		return err
 	}
 	if o.duration != "" {
 		return errors.New("--duration requires video generation")
 	}
 	output := strings.ToLower(o.output)
 	if !strings.HasSuffix(output, ".png") && !strings.HasSuffix(output, ".jpg") && !strings.HasSuffix(output, ".jpeg") {
-		return errors.New("output must have a .png, .jpg, or .jpeg extension")
+		return errors.New("output must have a .png, .jpg, .jpeg or .svg extension")
 	}
 	if o.transparent && !strings.HasSuffix(output, ".png") {
 		return errors.New("transparent output requires a .png file")
@@ -149,7 +149,7 @@ func responseJSONInputCollision(o options) (bool, error) {
 	if o.responseJSON == "" {
 		return false, nil
 	}
-	inputs := []string{o.firstFrame, o.lastFrame}
+	inputs := []string{o.firstFrame, o.lastFrame, o.mask}
 	if o.input != "" {
 		for _, raw := range strings.Split(o.input, ",") {
 			inputs = append(inputs, strings.TrimSpace(raw))
@@ -164,25 +164,15 @@ func imageArtifactCollision(o options, path string) (bool, error) {
 	}
 	stem := strings.TrimSuffix(o.output, filepath.Ext(o.output))
 	artifacts := []string{o.output, stem + ".md"}
-	if o.transparent {
-		artifacts = append(artifacts, stem+"-white-grounding.html", stem+"-black-grounding.html")
-		if o.intermediates {
-			white, black := intermediatePaths(o.output)
-			artifacts = append(artifacts, white, black)
-		}
-	} else {
-		artifacts = append(artifacts, stem+"-grounding.html")
-	}
+	artifacts = append(artifacts, stem+"-grounding.html", stem+".svg")
 	if o.includeThoughts {
 		artifacts = append(artifacts, stem+"-thoughts.md")
 	}
 	if collision, err := pathsCollide(path, artifacts...); err != nil || collision {
 		return collision, err
 	}
-	if !o.transparent {
-		if collision, err := numberedArtifactCollision(path, stem, filepath.Ext(o.output), 2); err != nil || collision {
-			return collision, err
-		}
+	if collision, err := numberedArtifactCollision(path, stem, filepath.Ext(o.output), 2); err != nil || collision {
+		return collision, err
 	}
 	if o.includeThoughts {
 		return numberedArtifactCollision(path, stem+"-thought", ".png", 1)
@@ -305,54 +295,15 @@ func run(ctx context.Context, o options, client generator, out io.Writer) error 
 		}
 		return nil
 	}
-	call := func(prompt string, refs []imageData, aspect string) (imageData, error) {
-		t := time.Now()
-		img, err := client.generate(ctx, o.model, prompt, refs, aspect)
-		apiTime += time.Since(t)
-		return img, err
+	if o.transparent || o.opaque || o.mask != "" || o.layers != 0 || o.upscale || o.svg {
+		return errors.New("native image features require an advanced image client")
 	}
-	var result imageData
-	if o.transparent {
-		prompt := o.prompt + ". On a pure solid white #FFFFFF background"
-		if len(images) > 0 {
-			prompt = "This image contains " + o.prompt + ". Remove everything from the scene except " + o.prompt + ". Place the isolated object on a plain, pure white #FFFFFF background with no shadows, no reflections, and no other elements. Do not change the object itself in any way — preserve its exact colors, shape, size, and details."
-		}
-		fmt.Fprintln(out, "Step 1/3: Generating object on white background...")
-		white, err := call(prompt, images, o.aspect)
-		if err != nil {
-			return err
-		}
-		fmt.Fprintln(out, "Step 2/3: Editing background to black...")
-		black, err := call("Change the white background to a solid pure black #000000 background. Keep everything else exactly unchanged.", []imageData{white}, o.aspect)
-		if err != nil {
-			return err
-		}
-		if o.intermediates {
-			wp, bp := intermediatePaths(o.output)
-			if err := saveImage(wp, white); err != nil {
-				return err
-			}
-			if err := saveImage(bp, black); err != nil {
-				return err
-			}
-			fmt.Fprintf(out, "Saved intermediates: %s, %s\n", wp, bp)
-		}
-		fmt.Fprintln(out, "Step 3/3: Extracting alpha via difference matting...")
-		result, err = matte(white, black)
-		if err != nil {
-			return err
-		}
-	} else {
-		if len(images) > 0 {
-			fmt.Fprintln(out, "Editing image...")
-		} else {
-			fmt.Fprintln(out, "Generating image...")
-		}
-		var err error
-		result, err = call(o.prompt, images, o.aspect)
-		if err != nil {
-			return err
-		}
+	fmt.Fprintln(out, "Generating image...")
+	apiStart := time.Now()
+	result, err := client.generate(ctx, o.model, o.prompt, images, o.aspect)
+	apiTime = time.Since(apiStart)
+	if err != nil {
+		return err
 	}
 	if err := ctx.Err(); err != nil {
 		return err

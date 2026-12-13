@@ -1,12 +1,30 @@
 # generate_media
 
-Generate images, videos, speech, and music via Gemini. The Go CLI is a fast, standalone binary with no runtime dependencies. Use `generate_media image` to create PNG or JPEG images, or omit `image` for a bare prompt. Image mode accepts PNG, JPEG, GIF, WebP, HEIC, HEIF, PDF, and video inputs and can produce transparent PNGs using difference matting. Use `generate_media video` to create an MP4 with Gemini Omni from a prompt, images, or uploaded video. Use `generate_media tts` for text to speech with Gemini 3.8 Flash TTS and Flash-Lite TTS. Use `generate_media music` for songs and clips with Lyria 3.5.
+Generate images, videos, speech, and music via Gemini. The Go CLI is a fast, standalone binary with no runtime dependencies. Use `generate_media image` to create PNG, JPEG or layered SVG images, or omit `image` for a bare prompt. Image mode accepts PNG, JPEG, GIF, WebP, HEIC, HEIF, PDF, and video inputs and supports native PNG transparency. Use `generate_media video` to create an MP4 with Gemini Omni from a prompt, images, or uploaded video. Use `generate_media tts` for text to speech with Gemini 3.8 Flash TTS and Flash-Lite TTS. Use `generate_media music` for songs and clips with Lyria 3.5.
 
-## How transparency works
+## Nano Banana 3
 
-1. Generates (or extracts) an object on a **white** background
-2. Edits that image to have a **black** background
-3. Computes the alpha channel from the difference between the two
+Image commands and batch submission use [Nano Banana 3](https://blog.google/innovation-and-ai/models-and-research/gemini-models/nano-banana-3/) (`gemini-nano-banana-3`, alias `nb3`). This model requires a [paid Gemini API project](https://ai.google.dev/gemini-api/docs/pricing#gemini-nano-banana-3). Remove older image model flags and `--save-intermediates` from existing commands. Start a new session file for Nano Banana 3. To continue work from an older model, pass its last output with `-i`.
+
+`--transparent` requests an RGBA PNG in one generation call. You can edit the result with the same flag and `--session`. Without a background flag, the model chooses the background for PNGs. JPEG output always requests an opaque background.
+
+The CLI rejects fully opaque results for `--transparent` and foreground layers. Each layer must match the background dimensions. Use `--response-json result.json` to keep the raw Gemini response even if validation fails. In that case the CLI leaves the image outputs and session untouched.
+
+```bash
+generate_media image "A blue glass teapot" --transparent --session pot.json -o pot.png
+generate_media image "Change the handle to #207A56" --transparent --session pot.json -o green.png
+generate_media image -i shelf.jpg "Isolate the red vase in its original position" --transparent -o vase.png
+generate_media image -i poster.png --layers 3 "Background, illustration, then lettering" -o layer.png
+generate_media image -i room.png --mask wall.png "Paint the wall pale green" -o room-edited.png
+generate_media image "Jazz festival poster with editable lettering" -o poster.svg
+generate_media image --upscale -i draft.png --image-size 4K -o enlarged.png
+```
+
+- **Layers**. Name the layers in stacking order. The CLI requests a full-canvas inpainted background followed by transparent foreground layers. The example saves `layer.png`, `layer-2.png` and `layer-3.png`. Match the source aspect ratio when specifying `--aspect`.
+- **Masked edits**. Supply a black-and-white PNG matching the oriented input dimensions. White areas change and black areas stay fixed. Use an input from 512×512 through the 2K tier.
+- **SVG**. A lowercase `.svg` output requests an editable SVG and a same-stem PNG preview. Choose a new stem to keep existing files. Inspect generated SVGs before embedding them in web pages.
+- **Upscaling**. Supply 1–14 images without a prompt or aspect ratio. The default target is 2K. For 8K, use at least a 2K-tier source. First upscale smaller sources to 2K. Upscaling and SVG generation run without search or session history.
+- **Depth and segmentation**. Use a prompt such as `generate_media image -i street.png "Produce a pixel-aligned surface normal map" -o normals.png`. See the [image generation guide](https://ai.google.dev/gemini-api/docs/image-generation) for map conventions, size constraints and more examples.
 
 ## Go CLI
 
@@ -58,8 +76,8 @@ For images, `generate_media "a cat with a hat"` is shorthand. Run
 If you run the binary from the repository, use `./dist/generate_media` in place of `generate_media`.
 
 ```bash
-./dist/generate_media image "a glass vase" -o vase.png --transparent    # transparent PNG (two API calls)
-./dist/generate_media image "a phone wallpaper" -a 9:16 -m pro          # aspect ratio + model
+./dist/generate_media image "a glass vase" -o vase.png --transparent    # transparent PNG (one generation call)
+./dist/generate_media image "a phone wallpaper" -a 9:16 --image-size 8K # portrait in 8K
 ./dist/generate_media image -i photo.jpg "remove the background"        # edit an image
 ./dist/generate_media image -i photo.jpg "the vase" --transparent       # extract with transparency
 ./dist/generate_media image -i a.png,b.png "combine into one scene"     # multiple input images
@@ -107,14 +125,14 @@ Standalone upscaling uses a 360p or 720p input up to 15 seconds long. Choose 720
 | Flag | Description |
 |---|---|
 | `-i, --input <paths>` | Repeat or comma-separate inputs: images and video for either mode; PDF for image mode only |
-| `-o, --output <path>` | Output file path: PNG/JPEG for images (default: `output.png`), MP4 for video (default: `output.mp4`) |
-| `-m, --model <name>` | Model alias or full ID (`flash` for images or `omni` for videos by default) |
+| `-o, --output <path>` | Output file path: PNG/JPEG/SVG for images (default: `output.png`), MP4 for video (default: `output.mp4`) |
+| `-m, --model <name>` | Model alias or full ID (`nb3` for images or `omni` for videos by default) |
 | `-a, --aspect <ratio>` | Aspect ratio (e.g. `16:9`, `1:1`, `9:16`) |
-| `--resolution <value>` | Image size `1K`/`2K`/`4K`, or video resolution `360p`/`720p`/`1080p`/`4k` |
-| `--image-size <value>` | Image size: `1K`, `2K`, or `4K` (`--resolution` also accepts these in image mode) |
-| `--thinking <level>` | Nano Banana 2.1 thinking: `minimal`, `medium`, or `high` |
+| `--resolution <value>` | Image size `1K`/`2K`/`4K`/`8K`, or video resolution `360p`/`720p`/`1080p`/`4k` |
+| `--image-size <value>` | Image size: `1K`, `2K`, `4K`, or `8K` (`--resolution` also accepts these in image mode) |
+| `--thinking <level>` | Nano Banana 3 thinking: `minimal`, `medium`, or `high` |
 | `--include-thoughts` | Save returned thinking text and images separately |
-| `--search <mode>` | Ground 2.1 images with `web`, `image`, `both`, or `none` |
+| `--search <mode>` | Ground images with `web`, `image`, `both`, or `none` |
 | `--text` | Request text and images in image mode |
 | `--session <path>` | Save or resume an image or video JSON conversation; each mode has its own format |
 | `--response-json <path>` | Save the raw image or video API response |
@@ -133,8 +151,11 @@ Standalone upscaling uses a 360p or 720p input up to 15 seconds long. Choose 720
 | `--gcs-output <uri>` | Cloud Storage output prefix for URI delivery |
 | `--seed <integer>` | Set the generation seed on Google Cloud |
 | `--label <key=value>` | Add a Google Cloud request label (repeatable) |
-| `--transparent` | Produce a transparent PNG via difference matting (two API calls) |
-| `--save-intermediates` | Save white/black intermediate images |
+| `--transparent` | Request native PNG transparency |
+| `--opaque` | Force an opaque background |
+| `--layers <count>` | Split one image into 3–6 PNG layers |
+| `--mask <path>` | Limit edits to white areas of a PNG mask |
+| `--upscale` | Enlarge images to 2K, 4K or 8K |
 | `--timings` | Report API, local processing, and total time (Go CLI) |
 | `-h, --help` | Show help for the command |
 | `--version` | Show the build version from the top-level command |
@@ -143,18 +164,11 @@ Standalone upscaling uses a 360p or 720p input up to 15 seconds long. Choose 720
 
 | Alias | Model ID | |
 |---|---|---|
-| `flash` | `gemini-nano-banana-2.1` | Nano Banana 2.1 (default) |
-| `flash-lite` | `gemini-3.1-flash-lite-image` | Recommended for speed |
-| `pro` | `gemini-3-pro-image` | Nano Banana Pro, highest quality |
-| `flash-2` | `gemini-2.5-flash-image` | Legacy |
+| `nb3` | `gemini-nano-banana-3` | Nano Banana 3 (default image model) |
 | `omni` | `gemini-omni-1.2-flash` | Default video model |
 | `omni-1.1` | `gemini-omni-1.1-flash` | Previous video model |
 
-Use Lite with `./dist/generate_media image "a cat with a hat" -m flash-lite` when speed matters.
-
-Use `./dist/generate_media image "a cat with a hat" -m flash-lite --timings` to measure where time is spent. Direct image generation uses one API call. Transparency uses two sequential calls because the black-background edit depends on the white-background result. Video generation can take multiple requests while Gemini prepares and serves the MP4.
-
-Image generation saves every returned image: the first at `-o`, then `-2`, `-3`, and so on. If a response contains text or multiple images, an ordered Markdown result is saved beside the output. Search grounding creates a `-grounding.html` attribution file and prints source page URLs. Nano Banana 2.1 accepts up to 14 input images. Video inputs can be MP4, M4V, MPEG, MPG, MOV, AVI, FLV, WebM, WMV, or 3GP. In image mode, `--session` stores the model's original response content so later turns can reuse its thought signatures; it cannot be combined with `--transparent`. Uploaded Files API inputs expire after 48 hours; start a new image session if its earlier video, PDF, or large-image file references have expired.
+Image generation saves every returned image: the first at `-o`, then `-2`, `-3`, and so on. If a response contains text or multiple images, an ordered Markdown result is saved beside the output. Search grounding creates a `-grounding.html` attribution file and prints source page URLs. Nano Banana 3 accepts up to 14 input images. Video inputs can be MP4, M4V, MPEG, MPG, MOV, AVI, FLV, WebM, WMV, or 3GP. In image mode, `--session` stores the model's original response content so later turns can reuse its thought signatures. Uploaded Files API inputs expire after 48 hours; start a new image session if its earlier video, PDF, or large-image file references have expired.
 
 ## Text to speech
 
@@ -259,8 +273,6 @@ printf '%s\n' '{"key":"scene-1","request":{"contents":[{"role":"user","parts":[{
 
 Use the batch name returned by `submit` in place of `batches/ID`. Download saves the raw results JSONL and extracts visible images and text. Run `./dist/generate_media batch --help` or `./dist/generate_media batch submit --help` for command details.
 
-On an Apple M2, ten warm `--help` runs had median startup times of **5 ms for Go** and **543 ms for Python** with dependencies already installed. The stripped Go binary is about **9 MiB**. A synthetic 1024×1024 difference-matting benchmark, including PNG decoding and encoding, took **28 ms/op**. These local measurements exclude network and model latency; they are not end-to-end generation speed claims.
-
 ## Aspect ratios
 
 `1:1` `1:4` `1:8` `2:3` `3:2` `3:4` `4:1` `4:3` `4:5` `5:4` `8:1` `9:16` `16:9` `21:9`
@@ -269,7 +281,7 @@ Video supports `16:9` and `9:16`.
 
 ## TypeScript CLI
 
-The original TypeScript version is also available:
+The TypeScript CLI uses Node.js 20+ and generates transparent PNGs. Use `--image-size` to set the size. The offline `--white` and `--black` pair still works without an API key.
 
 ```bash
 npm install
@@ -282,14 +294,14 @@ npx tsx transparent-banana.ts -i photo.jpg "the vase" -o vase.png
 ```bash
 cd go
 go test ./...
-go test -bench=. -benchmem
+go vet ./...
 ```
 
 Remove the root and standalone Go build outputs with `./clean.sh`.
 
 ## Python CLI
 
-The original Python CLI remains available for comparison and benchmarking; the root build and clean scripts target Go:
+The Python CLI supports native `--transparent`, `--opaque`, and `--image-size` through 8K. Use the Go CLI for sessions, batches, layers, masks, upscaling and SVG.
 
 ```bash
 uv run nanobanana "a cat with a hat"

@@ -137,7 +137,7 @@ func TestBatchSubmitUploadsManifestAndCreatesJob(t *testing.T) {
 			}
 			seenUpload = true
 			_, _ = w.Write([]byte(`{"file":{"name":"files/input-1","uri":"https://example.test/input-1","state":"ACTIVE"}}`))
-		case "/v1beta/models/gemini-nano-banana-2.1:batchGenerateContent":
+		case "/v1beta/models/gemini-nano-banana-3:batchGenerateContent":
 			if !seenUpload {
 				t.Error("created batch before upload")
 			}
@@ -165,7 +165,7 @@ func TestBatchSubmitUploadsManifestAndCreatesJob(t *testing.T) {
 	uploadURL = server.URL + "/upload/v1beta/transfer"
 	client := &geminiClient{apiKey: "test-key", baseURL: server.URL + "/v1beta", httpClient: server.Client()}
 	var out bytes.Buffer
-	if err := client.runBatch(context.Background(), []string{"submit", path, "--name", "my batch", "--model", "flash"}, &out); err != nil {
+	if err := client.runBatch(context.Background(), []string{"submit", path, "--name", "my batch", "--model", "nb3"}, &out); err != nil {
 		t.Fatal(err)
 	}
 	if !seenCreate || out.String() != "Submitted: batches/job-1\n" {

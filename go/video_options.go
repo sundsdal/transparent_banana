@@ -9,8 +9,8 @@ import (
 )
 
 func (o *options) validateVideoOptions() error {
-	if o.transparent || o.intermediates {
-		return errors.New("transparent output and intermediates are image-only options")
+	if o.transparent {
+		return errors.New("transparent output is image-only options")
 	}
 	if !strings.EqualFold(filepath.Ext(o.output), ".mp4") {
 		return errors.New("video output must have a .mp4 extension")

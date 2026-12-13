@@ -25,7 +25,6 @@ The request may include any GenerateContentRequest fields, such as generationCon
 Download saves batch-results.jsonl and extracts visible images and text.`
 
 var batchResourceID = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
-var batchModelID = regexp.MustCompile(`^[A-Za-z0-9_.-]+$`)
 
 // runBatch executes a batch subcommand line, such as "status batches/id", with this client.
 func (c *geminiClient) runBatch(ctx context.Context, args []string, out io.Writer) error {
@@ -96,7 +95,7 @@ func newBatchCmd(client func() (*geminiClient, error)) *cobra.Command {
 			return c.batchSubmit(cmd.Context(), args[0], model, displayName, cmd.OutOrStdout())
 		},
 	}
-	submit.Flags().StringVarP(&model, "model", "m", "flash", "Alias or full ID of the `model`")
+	submit.Flags().StringVarP(&model, "model", "m", "nb3", "Alias or full ID of the `model`")
 	submit.Flags().StringVar(&displayName, "name", "", "Display `name` for the batch (default: the manifest file name)")
 
 	status := &cobra.Command{
@@ -175,7 +174,7 @@ func (c *geminiClient) batchSubmit(ctx context.Context, path, model, name string
 	if resolved, ok := models[model]; ok {
 		model = resolved
 	}
-	if !batchModelID.MatchString(model) || strings.TrimSpace(name) == "" {
+	if model != defaultModel || strings.TrimSpace(name) == "" {
 		return errors.New("invalid batch model or display name")
 	}
 	if err := validateBatchManifest(path, model); err != nil {
@@ -520,7 +519,7 @@ func extractBatchResults(path, dir string) (images, texts, failures int, err err
 		}
 		key = safeBatchKey(key)
 		prefix := fmt.Sprintf("%04d-%s", line, key)
-		if err := saveImageResult(filepath.Join(dir, prefix+".png"), result, "", false); err != nil {
+		if err := saveImageResult(filepath.Join(dir, prefix+".png"), result, false); err != nil {
 			return images, texts, failures, err
 		}
 		images += len(result.Images)
