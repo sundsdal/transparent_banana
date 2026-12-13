@@ -8,6 +8,8 @@ Image commands and batch submission use [Nano Banana 3](https://blog.google/inno
 
 `--transparent` requests an RGBA PNG in one generation call. You can edit the result with the same flag and `--session`. Without a background flag, the model chooses the background for PNGs. JPEG output always requests an opaque background.
 
+The CLI rejects fully opaque results for `--transparent` and foreground layers. Each layer must match the background dimensions. Use `--response-json result.json` to keep the raw Gemini response even if validation fails. In that case the CLI leaves the image outputs and session untouched.
+
 ```bash
 generate_media image "A blue glass teapot" --transparent --session pot.json -o pot.png
 generate_media image "Change the handle to #207A56" --transparent --session pot.json -o green.png

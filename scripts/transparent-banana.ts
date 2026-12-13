@@ -138,7 +138,11 @@ async function main() {
   )?.inlineData;
   if (!image) throw new Error("Gemini returned no PNG");
   const data = Buffer.from(image.data, "base64");
-  if (!(await sharp(data).metadata()).hasAlpha) throw new Error("Expected a PNG with alpha");
+  const png = sharp(data);
+  if ((await png.metadata()).format !== "png") throw new Error("Expected a PNG");
+  if ((await png.stats()).isOpaque) {
+    throw new Error("Expected transparency, but every pixel is fully opaque");
+  }
   await fs.writeFile(output, data);
   console.log(`Transparent PNG saved to ${output}`);
 }

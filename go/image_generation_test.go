@@ -160,10 +160,10 @@ func TestDecodeImageResponseAndSaveAllOutputs(t *testing.T) {
 	}
 	dir := t.TempDir()
 	output := filepath.Join(dir, "result.png")
-	if err := saveImageResult(output, result, filepath.Join(dir, "raw.json"), true); err != nil {
+	if err := saveImageResult(output, result, true); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"result.png", "result-2.png", "result.md", "result-thoughts.md", "result-thought-1.png", "result-grounding.html", "raw.json"} {
+	for _, name := range []string{"result.png", "result-2.png", "result.md", "result-thoughts.md", "result-thought-1.png", "result-grounding.html"} {
 		if _, err := os.Stat(filepath.Join(dir, name)); err != nil {
 			t.Fatalf("missing %s: %v", name, err)
 		}
@@ -211,9 +211,12 @@ func TestImageSessionReplayAndFailurePreservation(t *testing.T) {
 	image := fixtureImage(t, color.NRGBA{R: 100, A: 255})
 	first := imageGenerationResult{ModelContent: firstContent, Images: []imageData{image}, Segments: []imageSegment{{Kind: "image", ImageIndex: 1}}, RawResponse: []byte(`{"candidates":[]}`)}
 	f := &fakeAdvancedImageGenerator{results: []imageGenerationResult{first}}
-	o := options{prompt: "first turn", model: defaultModel, output: filepath.Join(dir, "first.png"), session: sessionPath, imageSize: "2K", thinking: "high"}
+	o := options{prompt: "first turn", model: defaultModel, output: filepath.Join(dir, "first.png"), session: sessionPath, responseJSON: filepath.Join(dir, "raw.json"), imageSize: "2K", thinking: "high"}
 	if err := runAdvancedImage(context.Background(), o, f, io.Discard); err != nil {
 		t.Fatal(err)
+	}
+	if got, err := os.ReadFile(o.responseJSON); err != nil || !bytes.Equal(got, first.RawResponse) {
+		t.Fatalf("raw response = %q, %v", got, err)
 	}
 	saved, err := loadImageSession(sessionPath, defaultModel)
 	if err != nil || len(saved.Contents) != 2 || !bytes.Contains(compactJSON(t, saved.Contents[1]), []byte(`"thoughtSignature":"opaque-sig"`)) {

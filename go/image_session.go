@@ -143,6 +143,12 @@ func runAdvancedImage(ctx context.Context, o options, client imageAdvancedGenera
 	apiStart := time.Now()
 	result, err := client.generateImageAdvanced(ctx, imageGenerationRequest{Model: o.model, Contents: contents, Options: requestOpts})
 	apiTime := time.Since(apiStart)
+	// Preserve a paid response even if decoding or task validation fails.
+	if o.responseJSON != "" && len(result.RawResponse) > 0 && ctx.Err() == nil {
+		if saveErr := atomicWriteFile(o.responseJSON, result.RawResponse, 0o600); saveErr != nil {
+			return errors.Join(err, saveErr)
+		}
+	}
 	if err != nil {
 		return err
 	}
@@ -152,7 +158,7 @@ func runAdvancedImage(ctx context.Context, o options, client imageAdvancedGenera
 	if err := o.checkImageResult(result, len(paths)); err != nil {
 		return err
 	}
-	if err := saveImageResult(o.output, result, o.responseJSON, o.includeThoughts); err != nil {
+	if err := saveImageResult(o.output, result, o.includeThoughts); err != nil {
 		return err
 	}
 	if o.session != "" {

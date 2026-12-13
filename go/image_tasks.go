@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
-	"image/color"
+	"image"
 	"image/png"
 	"os"
 	"path/filepath"
@@ -129,19 +129,53 @@ func (o options) checkImageResult(r imageGenerationResult, inputs int) error {
 	if o.layers != 0 && len(r.Images) != o.layers {
 		return fmt.Errorf("expected %d layers, received %d", o.layers, len(r.Images))
 	}
-	if o.transparent || o.layers != 0 {
+	if o.layers != 0 {
+		background, _, err := image.DecodeConfig(bytes.NewReader(r.Images[0].Data))
+		if err != nil {
+			return fmt.Errorf("decode background layer: %w", err)
+		}
+		canvas := image.Pt(background.Width, background.Height)
+		for i, layer := range r.Images[1:] {
+			if err := checkTransparentPNG(layer, canvas); err != nil {
+				return fmt.Errorf("layer %d: %w", i+2, err)
+			}
+		}
+	} else if o.transparent {
 		if len(r.Images) == 0 {
 			return errors.New("expected transparent PNG output")
 		}
 		for i, img := range r.Images {
-			if i == 0 && o.layers != 0 {
-				continue
-			}
-			cfg, err := png.DecodeConfig(bytes.NewReader(img.Data))
-			if err != nil || img.MIMEType != "image/png" || (cfg.ColorModel != color.NRGBAModel && cfg.ColorModel != color.NRGBA64Model) {
-				return errors.New("expected RGBA PNG from Gemini for transparent output")
+			if err := checkTransparentPNG(img, image.Point{}); err != nil {
+				return fmt.Errorf("image %d: %w", i+1, err)
 			}
 		}
 	}
 	return nil
+}
+
+// A zero canvas allows any size for standalone transparent images.
+func checkTransparentPNG(img imageData, canvas image.Point) error {
+	if img.MIMEType != "image/png" {
+		return fmt.Errorf("expected RGBA PNG, got %s", img.MIMEType)
+	}
+	decoded, err := png.Decode(bytes.NewReader(img.Data))
+	if err != nil {
+		return fmt.Errorf("decode transparent PNG: %w", err)
+	}
+	if size := decoded.Bounds().Size(); canvas != (image.Point{}) && size != canvas {
+		return fmt.Errorf("dimensions %dx%d differ from background %dx%d", size.X, size.Y, canvas.X, canvas.Y)
+	}
+	switch pixels := decoded.(type) {
+	case *image.NRGBA:
+		if !pixels.Opaque() {
+			return nil
+		}
+	case *image.NRGBA64:
+		if !pixels.Opaque() {
+			return nil
+		}
+	default:
+		return errors.New("expected RGBA PNG from Gemini for transparent output")
+	}
+	return errors.New("expected transparency, but every pixel is fully opaque")
 }

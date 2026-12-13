@@ -277,7 +277,7 @@ func numberedImagePath(output string, number int) string {
 	return strings.TrimSuffix(output, ext) + "-" + strconv.Itoa(number) + ext
 }
 
-func saveImageResult(output string, result imageGenerationResult, responseJSON string, includeThoughts bool) error {
+func saveImageResult(output string, result imageGenerationResult, includeThoughts bool) error {
 	for i, image := range result.Images {
 		if err := saveImageAtomic(numberedImagePath(output, i+1), image); err != nil {
 			return err
@@ -337,11 +337,6 @@ func saveImageResult(output string, result imageGenerationResult, responseJSON s
 	}
 	if len(result.Grounding) > 0 && string(result.Grounding) != "null" {
 		if err := saveGrounding(stem+"-grounding.html", result); err != nil {
-			return err
-		}
-	}
-	if responseJSON != "" {
-		if err := atomicWriteFile(responseJSON, result.RawResponse, 0o600); err != nil {
 			return err
 		}
 	}

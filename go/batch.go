@@ -519,7 +519,7 @@ func extractBatchResults(path, dir string) (images, texts, failures int, err err
 		}
 		key = safeBatchKey(key)
 		prefix := fmt.Sprintf("%04d-%s", line, key)
-		if err := saveImageResult(filepath.Join(dir, prefix+".png"), result, "", false); err != nil {
+		if err := saveImageResult(filepath.Join(dir, prefix+".png"), result, false); err != nil {
 			return images, texts, failures, err
 		}
 		images += len(result.Images)

@@ -60,6 +60,8 @@ def generate(args, key: str) -> Image.Image:
             img = Image.open(io.BytesIO(base64.b64decode(part["inlineData"]["data"])))
             if args.transparent and (img.format != "PNG" or img.mode != "RGBA"):
                 raise RuntimeError("Expected a transparent RGBA PNG")
+            if args.transparent and img.getextrema()[3][0] == 255:
+                raise RuntimeError("Expected transparency, but every pixel is fully opaque")
             return img
     raise RuntimeError("Gemini returned no image")
 
