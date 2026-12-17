@@ -1,6 +1,6 @@
 # generate_media
 
-Generate images, videos, speech, and music via Gemini. The Go CLI is a fast, standalone binary with no runtime dependencies. Use `generate_media image` to create PNG, JPEG or layered SVG images, or omit `image` for a bare prompt. Image mode accepts PNG, JPEG, GIF, WebP, HEIC, HEIF, PDF, and video inputs and supports native PNG transparency. Use `generate_media video` to create an MP4 with Gemini Omni from a prompt, images, or uploaded video. Use `generate_media tts` for text to speech with Gemini 3.8 Flash TTS and Flash-Lite TTS. Use `generate_media music` for songs and clips with Lyria 3.5.
+Generate images, videos, speech, and music via Gemini. The Go CLI is a fast, standalone binary with no runtime dependencies. Use `generate_media image` to create PNG, JPEG or layered SVG images, or omit `image` for a bare prompt. Image mode accepts PNG, JPEG, GIF, WebP, HEIC, HEIF, PDF, and video inputs and supports native PNG transparency. Use `generate_media video` to create an MP4 with Gemini Omni from a prompt, images, or uploaded video. Use `generate_media tts` for text to speech with Gemini 3.8 Flash TTS and Flash-Lite TTS. Use `generate_media music` to generate and edit songs with Lyria 4 or create short clips with Lyria 3 Clip.
 
 ## Nano Banana 3
 
@@ -227,37 +227,78 @@ Dialogue with exactly two prebuilt voices uses Gemini's native multi-speaker mod
 
 ## Music
 
-`generate_media music` uses [Lyria 3.5](https://ai.google.dev/gemini-api/docs/music-generation) through the Interactions API with the same `GEMINI_API_KEY`.
+`generate_media music` uses [Lyria 4](https://ai.google.dev/gemini-api/docs/music-generation) through the Gemini Interactions API with the same `GEMINI_API_KEY`. It requires the paid tier. Google [bills each generation and edit](https://ai.google.dev/gemini-api/docs/music-generation#billing) separately. Add `--dry-run` to preview the model, prompt and settings without a key, uploads or API calls. This preview reads prompt and lyric files, and skips media inspection.
 
 ```bash
-./dist/generate_media music "An upbeat synth-pop song about a road trip at dawn"          # → output.mp3
-./dist/generate_media music "Lo-fi hip hop beat, 80 BPM, mellow Rhodes" -m clip --instrumental
-./dist/generate_media music "Dreamy indie pop, female vocals" --lyrics lyrics.txt -o dream.wav
-./dist/generate_media music -i sunset.jpg "An ambient track inspired by this image" --play
-./dist/generate_media music -f brief.txt -o - | ffplay -nodisp -autoexit -
+generate_media music "Nordic folk, fiddle and soft piano, 90 BPM" --duration 2:00 --session folk.json -o folk.wav
+generate_media music --session folk.json --section "Chorus" "Translate to Norwegian, keep the melody" -o chorus.wav
+generate_media music --session folk.json --range 0:30-0:42 "Bring the piano forward" -o piano.wav
+generate_media music --session folk.json --task extend --duration 20 "A quiet fiddle outro" -o long.wav
 ```
 
-| Alias | Model ID | |
-|---|---|---|
-| `song` | `lyria-3.5` | Full songs with verses, choruses, and bridges (default) |
-| `clip` | `lyria-3-clip-preview` | 30-second clips, loops, and previews |
+Choose a separate output path for each version you want to keep. Lyria returns a song plan and lyrics when available. Use the section names in `<output>-lyrics.txt` to target later edits. You can also give free-form editing instructions without a task flag.
 
-Lyria takes every instruction from the prompt, so describe the genre, mood, instruments, tempo, key, and length there. Tag sections in lyrics with `[Verse 1]`, `[Chorus]`, and `[Bridge]`. To control timing, write one segment per line, such as `[0:00 - 0:10] Intro: soft piano`. Lyrics follow the language of the prompt. `--lyrics` appends your lyrics to the prompt and `--instrumental` asks for a track without vocals.
+| Model choice | Model ID | Inputs and output |
+|---|---|---|
+| `song` (default) | `lyria-4` | Text and one optional instrumental recording. About 45 seconds to 5 minutes, 48 kHz stereo MP3 or 16-bit WAV |
+| Automatic with images, or `-m lyria-3.5` | `lyria-3.5` | Text and optional images. Up to about 3 minutes, 44.1 kHz MP3 or WAV |
+| `clip` | `lyria-3-clip-preview` | Text and optional images. 30-second MP3 |
+
+### Use an instrumental recording
+
+```bash
+generate_media music -i riff.wav --task style "Compose a new jazz trio piece" --duration 90 -o trio.mp3
+generate_media music -i riff.wav --task arrange "Add bass and a soft vocal" --lyrics verse.txt --session band.json -o band.wav
+generate_media music --session band.json --task swap --stem bass "Use an acoustic double bass" -o acoustic.wav
+```
+
+Use one [instrumental WAV or MP3](https://ai.google.dev/gemini-api/docs/music-generation#audio-reference) of 3–307 seconds on the first turn. Gemini checks duration and rejects singing, speech and humming. To edit a generated vocal track, continue its stored interaction. `style` draws on up to about 30 seconds of the reference to guide a new composition. `arrange` asks Lyria to keep the recording in place on its original timeline.
+
+### Edit and branch
+
+`--session` creates or resumes a local JSON file containing the model and latest interaction ID. The CLI updates it after the outputs have been written. `--store` prints an ID without requiring a session file. Start from a printed ID with `--previous-interaction-id` to explore an alternative without changing the original session.
+
+```bash
+generate_media music --previous-interaction-id "$TURN_ID" --session alt.json --task prepend --duration 12 "Rain and distant piano" -o intro.wav
+generate_media music --session alt.json --task insert --at 1:10 --duration 8 "Drum break" -o break.wav
+generate_media music --session alt.json --task isolate --stem vocals -o vocals.wav
+```
+
+All three options enable [Google's interaction storage](https://ai.google.dev/gemini-api/docs/music-generation#stem-edits) for up to 55 days. Other calls set `store` to false. Audio over 14 MiB uses the Files API even for a single turn. A session that depends on such an upload can only continue until the file expires after 48 hours.
+
+The CLI turns editing flags into [prompt instructions](https://ai.google.dev/gemini-api/docs/lyria-prompt-guide#editing-prompts). Timing and musical details can vary. Each stem edit returns one stereo mix. Start from the same stored ID for each separate isolation.
+
+| Control | How to use it |
+|---|---|
+| `--task edit` or `--task cover` | Describe the changes to make or a new style for the entire track |
+| `--section "Verse 2"` or `--range 0:12-0:26` | Limit a change to a named section or an interval |
+| `--task extend`, `prepend` or `insert` | Append, add an intro, or insert at `--at M:SS`. Use `--duration` for the added time. Keep the total within 307 seconds |
+| `--task isolate`, `remove`, `add` or `swap` | Name one layer with `--stem`. For a swap, describe the replacement in the prompt |
+| `--duration 90` or `--duration 1:30` | Target length of a new song, or the length of an addition |
+
+### Other options
+
+```bash
+generate_media music -m clip "Lo-fi beat, 80 BPM, mellow Rhodes" --instrumental
+generate_media music -i sunset.jpg "Ambient music inspired by this scene" --play
+generate_media music -f brief.txt -o - | ffplay -nodisp -autoexit -
+```
 
 | Flag | Description |
 |---|---|
-| `-o, --output <path>` | `.mp3` (default `output.mp3`) or `.wav`, or `-` for audio on stdout |
-| `-m, --model <name>` | `song` (default), `clip`, or a full model ID |
-| `-i, --input <paths>` | Up to 10 reference images (PNG, JPEG, GIF, WebP, HEIC, or HEIF); repeat or comma-separate |
-| `-f, --file <path>` | Read the prompt from a file, or `-` for stdin |
-| `--lyrics <path>` | Sing the lyrics in this file, or `-` for stdin |
+| `-o, --output <path>` | `.mp3` (default `output.mp3`), `.wav`, or `-` for audio on stdout |
+| `-m, --model <name>` | `song`, `clip`, or a full model ID |
+| `-i, --input <paths>` | One instrumental recording, or up to 10 images (PNG, JPEG, GIF, WebP, HEIC or HEIF) within 14 MiB total. Repeat or comma-separate image paths |
+| `-f, --file <path>` | Read the prompt from a file or `-` for stdin. Try a timeline with one line per section, such as `[0:00 - 0:10] Intro: soft piano` |
+| `--lyrics <path>` | Read lyrics from a file or `-` for stdin. Use tags like `[Verse 1]`, `[Chorus]` and `[Bridge]` |
 | `--instrumental` | Ask for a track without vocals |
-| `--format <type>` | `mp3` or `wav`; defaults to the output extension |
-| `--play` | Play the saved audio (`afplay`, `ffplay`, `paplay`, or `aplay`) |
-| `--response-json <path>` | Save the raw API response |
-| `--timings` | Report API time and token usage |
+| `--format <type>` | `mp3` or `wav`, defaults to the output extension |
+| `--play` | Play the saved audio with `afplay`, `ffplay`, `paplay` or `aplay` |
+| `--response-json <path>` | Save the raw API response including encoded audio |
+| `--timings` | Report API time and token counts when available. Lyria 4 reports zero output tokens |
+| `--dry-run` | Preview locally without generating or editing audio |
 
-Lyria returns the lyrics and section structure it wrote for the track; they are saved beside the audio as `<output>-lyrics.txt`. Reference images share a 14 MiB request budget. Music generation is a single turn: to change a track, adjust the prompt and generate again. Results vary between calls with the same prompt. Requests that imitate a specific artist's voice or reproduce copyrighted lyrics are blocked, and all output carries Google's SynthID watermark.
+Keep the embedded SynthID watermark and C2PA provenance metadata when distributing Lyria 4 output.
 
 ## Batch image generation
 

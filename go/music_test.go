@@ -26,11 +26,11 @@ func testWAV() []byte {
 
 func TestParseMusicArgs(t *testing.T) {
 	o, err := parseMusicArgs([]string{"a calm piano piece"})
-	if err != nil || o.prompt != "a calm piano piece" || o.model != "lyria-3.5" || o.output != "output.mp3" || o.wav {
+	if err != nil || o.prompt != "a calm piano piece" || o.model != "lyria-4" || o.output != "output.mp3" || o.wav {
 		t.Fatalf("defaults: %+v, %v", o, err)
 	}
-	o, err = parseMusicArgs([]string{"-m", "clip", "jingle", "-o", "j.WAV", "--instrumental", "-i", "a.png,b.jpg", "--input=c.webp"})
-	if err != nil || o.model != "lyria-3-clip-preview" || !o.wav || !o.instrumental || !reflect.DeepEqual(o.inputs, []string{"a.png", "b.jpg", "c.webp"}) {
+	o, err = parseMusicArgs([]string{"-m", "clip", "jingle", "-o", "j.mp3", "--instrumental", "-i", "a.png,b.jpg", "--input=c.webp"})
+	if err != nil || o.model != "lyria-3-clip-preview" || o.wav || !o.instrumental || !reflect.DeepEqual(o.inputs, []string{"a.png", "b.jpg", "c.webp"}) {
 		t.Fatalf("clip: %+v, %v", o, err)
 	}
 	o, err = parseMusicArgs([]string{"song", "--format", "wav"})
@@ -86,6 +86,14 @@ func TestParseMusicArgs(t *testing.T) {
 		{"song", "-o", "take.mp3", "--response-json", "./take-lyrics.txt"},
 		{"song", "-o", "take.wav", "--response-json", "take.mp3"},
 		{"song", "-i", "take.wav", "-o", "take.mp3"},
+		{"song", "-m", "song", "-i", "cover.png"},
+		{"song", "-m", "lyria-4", "-i", "cover.png"},
+		{"song", "-m", "lyria-3.5", "-i", "take.wav"},
+		{"song", "-m", "clip", "-i", "take.mp3"},
+		{"song", "-m", "clip", "-o", "take.wav"},
+		{"song", "-m", "clip", "--format", "wav"},
+		{"song", "-i", "take.wav,take.mp3"},
+		{"song", "-i", "take.wav,cover.png"},
 		{"-f", "take-2.mp3", "-o", "take.mp3"},
 		{"song", "-o", "take.WAV", "--response-json", "take-3.WAV"},
 		{"song", "-o", "take.mp3", "--response-json", "take-12.wav"},
@@ -255,7 +263,7 @@ func TestRunMusic(t *testing.T) {
 	if image := input[1].(map[string]any); image["type"] != "image" || image["mime_type"] != "image/png" {
 		t.Fatalf("image = %v", image)
 	}
-	if _, ok := requests[0]["response_format"]; ok || requests[0]["store"] != false {
+	if _, ok := requests[0]["response_format"]; ok || requests[0]["store"] != false || requests[0]["model"] != "lyria-3.5" {
 		t.Fatalf("mp3 request = %v", requests[0])
 	}
 	for _, want := range []string{"Generating music with lyria-3.5", "song.mp3 (MP3, 0.0 MB)", "Lyrics saved to:", "Response JSON saved to:", "Tokens: 14 input, 262 output"} {
@@ -266,7 +274,7 @@ func TestRunMusic(t *testing.T) {
 
 	// WAV, prompt from stdin, instrumental: no lyrics file for the marker.
 	beat := filepath.Join(dir, "beat.wav")
-	o, err = parseMusicArgs([]string{"-f", "-", "-m", "clip", "--instrumental", "-o", beat})
+	o, err = parseMusicArgs([]string{"-f", "-", "--instrumental", "-o", beat})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -280,8 +288,8 @@ func TestRunMusic(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, "beat-lyrics.txt")); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("instrumental marker should not be saved as lyrics: %v", err)
 	}
-	if requests[1]["model"] != "lyria-3-clip-preview" || requests[1]["input"] != "lo-fi beat\n\nInstrumental only, no vocals." {
-		t.Fatalf("clip request = %v", requests[1])
+	if requests[1]["model"] != "lyria-4" || requests[1]["input"] != "lo-fi beat\n\nInstrumental only, no vocals." {
+		t.Fatalf("WAV request = %v", requests[1])
 	}
 	if !strings.Contains(log.String(), "beat.wav (1s, WAV 48000 Hz stereo, 0.2 MB)") {
 		t.Errorf("log = %s", log.String())
@@ -299,6 +307,55 @@ func TestRunMusic(t *testing.T) {
 	}
 	if !bytes.Equal(stdout.Bytes(), testMP3) || !strings.Contains(log.String(), "Audio saved to: stdout") {
 		t.Fatalf("stdout = %q, log = %s", stdout.Bytes(), log.String())
+	}
+	if !reflect.DeepEqual(requests[2], map[string]any{"model": "lyria-4", "input": "sunny pop", "store": false}) {
+		t.Fatalf("default MP3 request = %v", requests[2])
+	}
+}
+
+func TestRunMusicAudioReference(t *testing.T) {
+	for _, test := range []struct {
+		extension string
+		mimeType  string
+		data      []byte
+	}{
+		{".wav", "audio/wav", testWAV()},
+		{".mp3", "audio/mpeg", testMP3},
+		{".wav", "", []byte("invalid WAV header")},
+	} {
+		t.Run(test.extension+test.mimeType, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "reference"+test.extension)
+			if err := os.WriteFile(path, test.data, 0o644); err != nil {
+				t.Fatal(err)
+			}
+			var requests []map[string]any
+			server := musicServer(t, &requests, func(map[string]any) []string {
+				return []string{audioBlock("audio/mpeg", testMP3)}
+			})
+			client := &geminiClient{apiKey: "test-key", baseURL: server.URL, httpClient: server.Client()}
+			o, err := parseMusicArgs([]string{"piano", "-m", "song", "-i", path, "-o", "-"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var stdout bytes.Buffer
+			err = runMusic(context.Background(), o, client, strings.NewReader(""), &stdout, io.Discard)
+			if test.mimeType == "" {
+				if err == nil || len(requests) != 0 {
+					t.Fatalf("invalid reference: err = %v, requests = %d", err, len(requests))
+				}
+				return
+			}
+			if err != nil || len(requests) != 1 || !bytes.Equal(stdout.Bytes(), testMP3) {
+				t.Fatalf("audio reference: err = %v, requests = %d, stdout = %q", err, len(requests), stdout.Bytes())
+			}
+			wantInput := []any{
+				map[string]any{"type": "text", "text": "piano"},
+				map[string]any{"type": "audio", "mime_type": test.mimeType, "data": base64.StdEncoding.EncodeToString(test.data)},
+			}
+			if requests[0]["model"] != "lyria-4" || !reflect.DeepEqual(requests[0]["input"], wantInput) {
+				t.Fatalf("audio reference request has unexpected model or input structure")
+			}
+		})
 	}
 }
 

@@ -41,7 +41,7 @@ Usage: generate_media [options] <prompt>
        generate_media image [options] <prompt>
        generate_media video [options] <prompt>
        generate_media tts [options] <text>
-       generate_media music [options] <prompt>
+       generate_media music [options] [prompt]
        generate_media batch <submit|status|download|cancel> ...
 
 ` + quickStart + `
@@ -62,6 +62,8 @@ Models:
   nb3         gemini-nano-banana-3         Nano Banana 3 (paid tier, default)
   omni        gemini-omni-1.2-flash        Default video model
   omni-1.1    gemini-omni-1.1-flash        Previous video model
+  song        lyria-4                      Default music model (paid tier)
+  clip        lyria-3-clip-preview         30-second music clips
 
 Image aspect ratios:
   1:1 1:4 1:8 2:3 3:2 3:4 4:1 4:3 4:5 5:4 8:1 9:16 16:9 21:9
@@ -79,11 +81,12 @@ Examples:
   generate_media video --session clip.json --task extend "continue it" -o longer.mp4
   generate_media video --first-frame start.png --last-frame end.png "pan across the scene"
   generate_media video --vertex-project my-project --task upscale --resolution 1080p -i gs://my-bucket/draft.mp4
+  generate_media music --session song.json "Dream pop with a soft piano intro" -o song.wav
+  generate_media music --session song.json --task isolate --stem vocals -o vocals.wav
 
-Reuse a session path for later turns; use a new output path to keep each result.
-Image and video sessions use separate JSON files. Specify output settings each
-turn; they are not saved in the session. Without --task, Gemini infers the video
-task from the prompt.
+Reuse a session path for later turns and a new output path for each result.
+Use separate session files for images, videos and music. Specify output settings
+each turn. Without --task, Gemini infers the task from the prompt.
 
 GEMINI_API_KEY overrides the bundled key. Images, including transparent PNGs, use one generation request.
 Use "generate_media -- <prompt>" when the prompt is a command name or starts
