@@ -319,7 +319,7 @@ func TestCLIMusicCommand(t *testing.T) {
 	}
 	for _, args := range [][]string{
 		{"music", "a song", "-m", "clip", "--instrumental", "-o", "-"},
-		{"music", "-mclip", "--format=wav", "--", "--help"},
+		{"music", "-mclip", "--format=mp3", "--", "--help"},
 	} {
 		if _, _, err := runCLI(args...); err == nil || isUsageError(err) || err.Error() != missingAPIKeyMessage {
 			t.Errorf("%v: want missing key error, got %v", args, err)

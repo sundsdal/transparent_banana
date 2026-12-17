@@ -13,11 +13,15 @@ import (
 	"strings"
 )
 
-const defaultMusicModel = "lyria-3.5"
+const (
+	defaultMusicModel = "lyria-4"
+	imageMusicModel   = "lyria-3.5"
+	clipMusicModel    = "lyria-3-clip-preview"
+)
 
 var musicModels = map[string]string{
 	"song": defaultMusicModel,
-	"clip": "lyria-3-clip-preview",
+	"clip": clipMusicModel,
 }
 
 const maxMusicImages = 10
@@ -31,10 +35,13 @@ const maxMusicResponseBytes = 256 << 20
 const instrumentalMarker = "<instrumental>"
 
 type musicRequest struct {
-	Model  string
-	Prompt string
-	Images []imageData
-	WAV    bool // Request WAV; Lyria returns MP3 otherwise.
+	Model                 string
+	Prompt                string
+	Images                []imageData
+	Audio                 *omniInput
+	Store                 bool
+	PreviousInteractionID string
+	WAV                   bool // Request WAV; Lyria returns MP3 otherwise.
 }
 
 type musicTrack struct {
@@ -45,17 +52,19 @@ type musicTrack struct {
 // musicResult holds every audio block in response order. Text carries the
 // lyrics and structure Lyria wrote for the track.
 type musicResult struct {
-	Tracks []musicTrack
-	Text   []string
-	Usage  ttsUsage
-	Raw    []byte
+	InteractionID string
+	Tracks        []musicTrack
+	Text          []string
+	Usage         ttsUsage
+	Raw           []byte
 }
 
 type musicInteractionRequest struct {
-	Model          string             `json:"model"`
-	Input          any                `json:"input"`
-	ResponseFormat *ttsResponseFormat `json:"response_format,omitempty"`
-	Store          bool               `json:"store"`
+	PreviousInteractionID string             `json:"previous_interaction_id,omitempty"`
+	Model                 string             `json:"model"`
+	Input                 any                `json:"input"`
+	ResponseFormat        *ttsResponseFormat `json:"response_format,omitempty"`
+	Store                 bool               `json:"store"`
 }
 
 func (r musicRequest) payload() ([]byte, error) {
@@ -68,8 +77,26 @@ func (r musicRequest) payload() ([]byte, error) {
 	if len(r.Images) > maxMusicImages {
 		return nil, fmt.Errorf("music generation accepts up to %d reference images", maxMusicImages)
 	}
-	request := musicInteractionRequest{Model: r.Model, Input: r.Prompt}
-	if len(r.Images) > 0 {
+	if r.Model != defaultMusicModel && (r.Audio != nil || r.Store || r.PreviousInteractionID != "") {
+		return nil, errors.New("audio references and stored music interactions require lyria-4")
+	}
+	if r.Model == clipMusicModel && r.WAV {
+		return nil, errors.New("Lyria 3 Clip only supports MP3 output")
+	}
+	request := musicInteractionRequest{Model: r.Model, Input: r.Prompt, Store: r.Store, PreviousInteractionID: r.PreviousInteractionID}
+	if r.PreviousInteractionID != "" && (!r.Store || !musicInteractionID.MatchString(r.PreviousInteractionID) || r.Audio != nil) {
+		return nil, errors.New("a music follow-up requires a valid stored interaction and text input")
+	}
+	if r.Model == defaultMusicModel && len(r.Images) != 0 {
+		return nil, errors.New("Lyria 4 does not accept images, use -m lyria-3.5")
+	}
+	if r.Audio != nil {
+		a := r.Audio
+		if a.Type != "audio" || (a.MIMEType != "audio/wav" && a.MIMEType != "audio/mpeg") || (a.Data == "") == (a.URI == "") {
+			return nil, errors.New("expected one WAV or MP3 audio reference")
+		}
+		request.Input = []omniInput{{Type: "text", Text: r.Prompt}, *a}
+	} else if len(r.Images) > 0 {
 		parts := []omniInput{{Type: "text", Text: r.Prompt}}
 		for _, image := range r.Images {
 			if len(image.Data) == 0 || !strings.HasPrefix(strings.ToLower(image.MIMEType), "image/") {
@@ -85,8 +112,7 @@ func (r musicRequest) payload() ([]byte, error) {
 	return json.Marshal(request)
 }
 
-// generateMusic sends one Interactions request. Music generation is single
-// turn, so nothing is stored server-side.
+// generateMusic renders one turn. Storage is opt-in for follow-up edits.
 func (c *geminiClient) generateMusic(ctx context.Context, request musicRequest) (musicResult, error) {
 	if strings.TrimSpace(c.apiKey) == "" {
 		return musicResult{}, errors.New("Gemini API key is required")
@@ -120,7 +146,7 @@ func (c *geminiClient) generateMusic(ctx context.Context, request musicRequest) 
 	if err := c.interactionStatusError(interaction.Status, interaction.Error.Message); err != nil {
 		return musicResult{}, err
 	}
-	result := musicResult{Usage: interaction.Usage, Raw: raw}
+	result := musicResult{InteractionID: interaction.ID, Usage: interaction.Usage, Raw: raw}
 	for _, step := range interaction.Steps {
 		if step.Type != "model_output" {
 			continue
